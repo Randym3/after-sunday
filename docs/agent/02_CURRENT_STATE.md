@@ -1,6 +1,6 @@
 # After Sunday — Current Implementation State
 
-Agents must inspect the repository to confirm exact implementation details before editing. This file was last verified against the repo on 2026-08-10.
+Agents must inspect the repository to confirm exact implementation details before editing. The whole file was last checked against the repo on 2026-08-10. Since then, individual sections have been updated as features landed, most recently Ask the Archive (2026-09-18). Treat any section without a recent date as possibly stale.
 
 ## Repository
 
@@ -8,6 +8,7 @@ Agents must inspect the repository to confirm exact implementation details befor
 after-sunday/
   AGENTS.md
   CLAUDE.md
+  .claude/      agent tooling: Ponytail plugin, Jev rule-check hook, Jev skills (see 06_AGENT_WORKFLOW.md)
   docs/agent/
   web/
   api/

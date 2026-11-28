@@ -1,0 +1,104 @@
+{
+  "threshold": 0.8,
+  "exclude": [
+    "backups/**",
+    "**/.env",
+    "**/.env.*",
+    "**/node_modules/**",
+    "**/__pycache__/**",
+    ".claude/**",
+    ".freebuff/**",
+    "docs/**",
+    "**/*.md",
+    "api/alembic/versions/**",
+    "api/storage/**",
+    "**/package-lock.json"
+  ],
+  "gate": [
+    {
+      "id": "no-unapproved-send",
+      "kind": "jev",
+      "paths": ["api/app/**/*.py", "web/src/**/*.ts", "web/src/**/*.tsx"],
+      "trigger": "send|campaign|schedul|deliver|approv|follow_?up|followUp|draft|resend|recipient",
+      "rule": "AI-generated follow-up content reaches members or groups only after church staff explicitly approve it (ai_draft_status 'approved'). Code must not send, schedule or queue delivery to recipients for a draft that is not approved, and must not set a draft to approved automatically without a staff action. Sending a single test email to an address a staff member typed in is allowed before approval."
+    },
+    {
+      "id": "edit-clears-approval",
+      "kind": "jev",
+      "paths": ["api/app/**/*.py", "web/src/**/*.ts", "web/src/**/*.tsx"],
+      "trigger": "approv|follow_up_(subject|body)|followUp(Subject|Body)|ai_?draft_?status|aiDraftStatus",
+      "rule": "When the subject or body of an approved follow-up is edited, the follow-up must go back to a needs-review state. Code must not let approved content change while it stays marked approved."
+    },
+    {
+      "id": "no-secret-keys-in-browser",
+      "kind": "pattern",
+      "paths": ["web/src/**"],
+      "pattern": "SUPABASE_SERVICE_ROLE|service_role|sb_secret_|SUPABASE_SECRET|RESEND_API_KEY|LLM_API_KEY|OPENAI_API_KEY|MODULATE_API_KEY|EMBEDDING_API_KEY|SECRET_KEY",
+      "message": "Browser code must not reference Supabase secret or service keys or provider API keys. Keep them in api/ and its .env."
+    },
+    {
+      "id": "modals-use-primitive",
+      "kind": "pattern",
+      "paths": ["web/src/**/*.tsx"],
+      "except": [
+        "web/src/components/ui/Modal.tsx",
+        "web/src/components/ui/SearchableSelect.tsx",
+        "web/src/components/marketing/MobileMarketingNav.tsx"
+      ],
+      "pattern": "fixed inset-0",
+      "message": "Build modals and overlays with web/src/components/ui/Modal.tsx instead of a raw `fixed inset-0` overlay (see docs/agent/05_IMPLEMENTATION_STANDARDS.md)."
+    }
+  ],
+  "coverage": [
+    {
+      "id": "campaign-requires-approval",
+      "rule": "A campaign (delivery to members or a group) cannot be created or scheduled from a follow-up draft that is not approved.",
+      "keywords": ["campaign", "approv", "draft", "409", "schedul"]
+    },
+    {
+      "id": "edit-invalidates-approval",
+      "rule": "Changing the subject or body of an approved follow-up moves it back to needing review.",
+      "keywords": ["approv", "follow_up_body", "follow_up_subject", "ai_draft_status", "patch", "update"]
+    },
+    {
+      "id": "generate-requires-ready-transcript",
+      "rule": "Follow-up generation is refused unless the sermon's transcript is ready.",
+      "keywords": ["generate", "follow_up", "follow-up", "transcript", "ready", "409"]
+    },
+    {
+      "id": "test-email-before-approval",
+      "rule": "A single test email can be sent from an unapproved draft to an address a staff member entered.",
+      "keywords": ["test_email", "test-email", "draft", "send"]
+    },
+    {
+      "id": "pasted-transcript-skips-transcription",
+      "rule": "A sermon created with a pasted transcript is marked ready and is not queued for automatic transcription.",
+      "keywords": ["transcript", "ready", "queued", "transcription", "create", "paste"]
+    },
+    {
+      "id": "paste-source-requires-transcript",
+      "rule": "Creating a sermon whose source is a pasted transcript requires a non-empty transcript.",
+      "keywords": ["paste", "transcript", "source", "422", "required", "empty"]
+    },
+    {
+      "id": "edited-transcript-clears-failure",
+      "rule": "Saving a pasted or edited transcript clears an earlier transcription failure.",
+      "keywords": ["transcript_error", "failed", "failure", "clears", "transcript"]
+    },
+    {
+      "id": "uploads-disabled",
+      "rule": "While recording uploads are disabled, the upload endpoints reject requests with a clear error.",
+      "keywords": ["upload", "disabled"]
+    },
+    {
+      "id": "api-requires-auth",
+      "rule": "API endpoints reject requests that have no valid bearer token.",
+      "keywords": ["auth", "401", "bearer", "token", "unauthor"]
+    },
+    {
+      "id": "resend-key-encrypted-and-masked",
+      "rule": "The Resend API key is stored encrypted and is masked in settings API responses.",
+      "keywords": ["encrypt", "mask", "resend", "api_key", "secret"]
+    }
+  ]
+}
