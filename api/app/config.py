@@ -24,6 +24,12 @@ class Settings(BaseSettings):
     llm_base_url: str = "https://api.groq.com/openai/v1"
     llm_api_key: str = ""
     llm_model: str = "openai/gpt-oss-20b"
+    # Embeddings for the sermon archive index ("Ask the archive"). Any
+    # OpenAI-compatible endpoint works via the openai SDK's base_url. When
+    # embedding_api_key is empty, the mock provider is used (dev only).
+    embedding_base_url: str = "https://api.openai.com/v1"
+    embedding_api_key: str = ""
+    embedding_model: str = "text-embedding-3-small"
     # Resend is used for test sends in the first email-delivery slice.
     resend_api_key: str = ""
     email_from: str = ""

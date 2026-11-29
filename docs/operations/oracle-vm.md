@@ -30,7 +30,9 @@ api:8000 (FastAPI + asyncio transcription worker) -> db:5432 (Postgres, private)
 ```
 
 Supabase remains the authentication provider (Google OAuth). The VM Postgres
-stores application rows only; there is no `auth.users` table.
+stores application rows only; there is no `auth.users` table. The `db` image
+is `pgvector/pgvector:pg16` (Postgres 16 + the pgvector extension for the
+archive embeddings), not plain `postgres:16-alpine`.
 
 ## Provisioning (one-time, OCI console)
 

@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.routers import campaigns, groups, members, sermons, settings, youtube
+from app.routers import archive, campaigns, groups, members, sermons, settings, youtube
 from app.models import campaign  # noqa: F401 ensures metadata sees campaign tables
 from app.models import group  # noqa: F401 ensures metadata sees group tables
 from app.models import member  # noqa: F401 ensures metadata sees member tables
@@ -50,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(sermons.router)
+app.include_router(archive.router)
 app.include_router(members.router)
 app.include_router(groups.router)
 app.include_router(campaigns.router)

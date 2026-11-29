@@ -13,6 +13,10 @@ export const appNavigationItems: NavigationItem[] = [
     href: "/app/sermons",
   },
   {
+    label: "Ask the archive",
+    href: "/app/ask",
+  },
+  {
     label: "Members",
     href: "/app/members",
   },

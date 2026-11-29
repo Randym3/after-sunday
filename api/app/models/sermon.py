@@ -63,6 +63,15 @@ class Sermon(Base):
     transcript_error: Mapped[str | None] = mapped_column(
         Text, nullable=True
     )
+    # Archive-index dirty tracking: set when chunks are embedded, cleared
+    # when the transcript changes so the sweep re-embeds. See
+    # app/services/sermon_index.py.
+    transcript_embedded_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    transcript_embedded_model: Mapped[str | None] = mapped_column(
+        String(200), nullable=True
+    )
 
     follow_up_subject: Mapped[str | None] = mapped_column(
         String(300), nullable=True
