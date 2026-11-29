@@ -38,6 +38,8 @@ def create_campaign(payload: CampaignCreate, db: Session = Depends(get_db), _use
         raise HTTPException(status_code=404, detail="Sermon not found")
     if not sermon.follow_up_subject or not sermon.follow_up_body:
         raise HTTPException(status_code=409, detail="Needs email draft")
+    if sermon.ai_draft_status != "approved":
+        raise HTTPException(status_code=409, detail="Approve the follow-up draft before creating a campaign")
 
     if payload.group_id is not None:
         if db.get(Group, payload.group_id) is None:

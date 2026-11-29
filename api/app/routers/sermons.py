@@ -143,8 +143,19 @@ def update_sermon(
 ):
     sermon = _get_sermon_or_404(db, sermon_id)
     data = payload.model_dump(exclude_unset=True)
+    draft_changed = any(
+        field in data and data[field] != getattr(sermon, field)
+        for field in ("follow_up_subject", "follow_up_body")
+    )
     for field, value in data.items():
         setattr(sermon, field, value)
+
+    # Approval covers the exact text staff reviewed. Changed text goes back to
+    # review unless this same request approves it.
+    if draft_changed and sermon.ai_draft_status == "approved" and data.get("ai_draft_status") != "approved":
+        sermon.ai_draft_status = "draft_ready"
+        if sermon.email_status == "ready":
+            sermon.email_status = "draft"
 
     # A manually pasted/edited transcript is by definition a good transcript:
     # clear any stale failure state from an earlier transcription attempt.
