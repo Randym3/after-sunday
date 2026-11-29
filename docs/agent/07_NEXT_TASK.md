@@ -2,8 +2,8 @@
 
 > **No task is assigned right now (as of 2026-11-28).** Ask the user which milestone to take before starting work. The open items in `04_ROADMAP.md` are:
 >
-> - **Phase 10, campaign delivery.** Campaigns must require an approved draft (today `POST /campaigns` only checks that a subject and body exist), plus recipient validation and send status and errors.
-> - **Phase 11, first VM deploy.** OCI provisioning, secrets, dump/restore, hosted smoke tests.
+> - **Phase 10, campaign delivery.** Actual sending, recipient validation, and send status and errors. (Campaigns already require an approved draft, enforced in `POST /campaigns` since 2026-11-29.)
+> - **Deployment will be planned later; no hosting provider has been chosen.**
 > - **Phase 13, real archive embeddings.** Run the backfill once `EMBEDDING_API_KEY` is set.
 >
 > The task below was completed on 2026-08-08 and is kept for history only. The FastAPI slice it pointed to (`08_BACKEND_FIRST_SLICE.md`) is also done.

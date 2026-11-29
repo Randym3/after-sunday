@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Backup the LOCAL development database before migrating to the Oracle VM.
+# Backup the LOCAL development database.
 # Run from the repository root while the local Postgres container is up:
 #   docker compose -f api/docker-compose.yml up -d
 #   deploy/scripts/backup-local-db.sh
