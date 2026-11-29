@@ -18,6 +18,7 @@ from app.schemas.sermon import (
     TestEmailRequest,
     TranscriptUpdate,
 )
+from app.services.archive_hooks import index_sermon_inline
 from app.services.branding import get_logo_data_uri, get_organization_name
 from app.services.email import resolve_email_config, send_test_email
 from app.services.follow_up import (
@@ -107,6 +108,9 @@ def create_sermon(
                 raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     db.commit()
+    # A supplied transcript is ready: index it into the archive right away.
+    if sermon.transcript and sermon.transcript.strip():
+        index_sermon_inline(db, sermon)
     db.refresh(sermon)
     return sermon
 
@@ -149,6 +153,10 @@ def update_sermon(
         sermon.transcript_error = None
 
     db.commit()
+    # A transcript change invalidates the archive index (dirty stamp) and
+    # re-embeds inline; failures leave the sermon stale for the sweep.
+    if data.get("transcript") is not None:
+        index_sermon_inline(db, sermon)
     db.refresh(sermon)
     return sermon
 
@@ -315,6 +323,9 @@ def update_transcript(
     if payload.transcript.strip():
         sermon.transcript_status = "ready"
     db.commit()
+    # A transcript change invalidates the archive index (dirty stamp) and
+    # re-embeds inline; failures leave the sermon stale for the sweep.
+    index_sermon_inline(db, sermon)
     db.refresh(sermon)
     return sermon
 

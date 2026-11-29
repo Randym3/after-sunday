@@ -169,6 +169,18 @@ Later:
 - richer branding
 - campaign history
 
+## Phase 13 — Ask the Archive (RAG)
+
+Status: implemented (2026-09-18) with the mock embedding/answer providers; real backfill pending `EMBEDDING_API_KEY`.
+
+- `POST /archive/ask` — hybrid retrieval (pgvector cosine + Postgres full-text, merged by reciprocal rank fusion over the `sermon_chunks` table) followed by a chat-LLM answer **draft** that cites only the retrieved excerpts; zero-retrieval short-circuits, 503 without `LLM_API_KEY`, 502 on provider errors
+- `/app/ask` page — question box, searching swirl, draft answer with clickable `[n]` citation chips, citation cards linking to the sermon workspace
+- indexing is automatic: worker completion, transcript edits (both PATCH endpoints), and create-with-transcript all (re-)embed inline via `api/app/services/archive_hooks.py`; failures are non-fatal and leave the sermon stale for the sweep
+- `api/scripts/embed_sermon_archive.py` backfills/refreshes the archive (`--dry-run`, `--limit`, `--force`, `--sermon-id`); 615 ready transcripts await the real embedding run (~$0.12 with `text-embedding-3-small`)
+- DB: migration `0016_create_sermon_chunks` (pgvector, HNSW + GIN indexes, cascade FK) plus `sermons.transcript_embedded_at` / `transcript_embedded_model` dirty tracking; both compose files now use the `pgvector/pgvector:pg16` image
+- config: `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` (empty key = deterministic mock provider, dev only)
+- remaining (later milestones): answer history persistence, grounding follow-up drafts in past sermons, related-sermons on the workspace, audio seek links (needs stored utterance timestamps)
+
 ## MVP Success
 
 ```txt

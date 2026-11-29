@@ -386,6 +386,18 @@ async def _process_transcription_job(
         db.commit()
         print(f"[transcribe] Job {job.id} completed")
 
+        # Keep the archive index current. Best-effort: a failure here just
+        # leaves the sermon stale for the backfill sweep.
+        try:
+            from app.services.archive_hooks import index_sermon as index_hook
+
+            await index_hook(db, sermon)
+        except Exception as exc:
+            print(
+                f"[archive] Embedding failed for sermon {sermon.id}: "
+                f"sweep will retry ({type(exc).__name__})"
+            )
+
     except Exception as exc:
         import traceback
 

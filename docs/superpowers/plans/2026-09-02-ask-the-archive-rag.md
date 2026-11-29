@@ -17,6 +17,7 @@
 
 ## Global Constraints
 
+- **Verified against the repo 2026-09-18:** migration head is `0015_add_sermon_youtube_title`, so the chunk migration below is **0016**. The local Docker DB (`after-sunday-db`) is healthy and holds **615 ready transcripts** — the backlog is real and waiting. `update_transcript` is a sync handler at `api/app/routers/sermons.py:307`; the worker commits `transcript_status = "ready"` at `api/app/services/transcription.py:385`; the async-handler pattern to mirror is `generate_follow_up` at `api/app/routers/sermons.py:157`.
 - No new runtime dependencies: `pgvector` is a Postgres extension shipped in the swap-in Docker image (`pgvector/pgvector:pg16`); its SQLAlchemy type comes from the small `pgvector` Python package, the only new requirements entry.
 - Do not modify the recording-upload gate (`RECORDING_UPLOADS_ENABLED = false` stays in both frontend and backend).
 - Do not modify the follow-up generation workflow; Q&A is additive.
@@ -28,9 +29,9 @@
 
 ## Sizing (why this stays simple)
 
-- ~300 sermons × ~7,500 words ≈ ~3M tokens ≈ **~4,000–8,000 chunks** at ~500–800 chars each.
-- Vectors: 8,000 × 1536 × 4 bytes ≈ **~50 MB** — trivial for Postgres.
-- One-time backfill cost with `text-embedding-3-small` ($0.02/1M tokens): **≈ $0.06**. Re-embedding on transcript edits is negligible.
+- **615 ready transcripts** (verified 2026-09-18) × ~7,500 words ≈ ~6M tokens ≈ **~9,000–12,000 chunks** at ~500–800 chars each.
+- Vectors: 12,000 × 1536 × 4 bytes ≈ **~75 MB** — trivial for Postgres.
+- One-time backfill cost with `text-embedding-3-small` ($0.02/1M tokens): **≈ $0.12**. Re-embedding on transcript edits is negligible.
 - No ANN index tuning needed at this scale — plain `pgvector` cosine distance with a GIN keyword index is instant.
 
 ---
@@ -43,7 +44,7 @@
 - `api/app/services/sermon_index.py` — chunking, embedding pipeline, idempotent (re)index, transcript-dirty detection, hybrid retrieval
 - `api/app/services/archive_qa.py` — answer prompt builder + answer provider over the existing chat LLM config
 - `api/app/routers/archive.py` — `POST /archive/ask`
-- `api/alembic/versions/0015_create_sermon_chunks.py` — pgvector extension + table
+- `api/alembic/versions/0016_create_sermon_chunks.py` — pgvector extension + table
 - `api/scripts/embed_sermon_archive.py` — backfill CLI
 - `api/tests/test_sermon_index.py`, `api/tests/test_embeddings.py`, `api/tests/test_archive_qa.py`
 - `web/src/types/archive.ts`, `web/src/lib/api/archive.ts`
@@ -57,7 +58,7 @@
 - `api/app/models/__init__.py` (or wherever models are registered) — import `sermon_chunk`
 - `api/tests/conftest.py` — register the `sermon_chunk` model in metadata
 - `api/app/services/transcription.py` — index after the worker flips `transcript_status = "ready"` (line ~341)
-- `api/app/routers/sermons.py` — index after `update_transcript` saves a ready transcript (line ~306)
+- `api/app/routers/sermons.py` — index after `update_transcript` saves a ready transcript (line ~307)
 - `api/app/main.py` — register the `archive` router
 - `api/docker-compose.yml` + `docker-compose.production.yml` — image `postgres:16-alpine` → `pgvector/pgvector:pg16`; pass `EMBEDDING_*` env in production
 - `deploy/.env.production.example` — add `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` / `EMBEDDING_BASE_URL` placeholders
@@ -77,7 +78,7 @@
   docker compose -f api/docker-compose.yml up -d db
   docker exec after-sunday-db psql -U after_sunday -d after_sunday -c "CREATE EXTENSION IF NOT EXISTS vector; SELECT extname FROM pg_extension WHERE extname='vector';"
   ```
-- [ ] **Step 2: Add `pgvector` to `api/requirements.txt`** and `pip install` into the venv.
+- [ ] **Step 2: Add `pgvector` to the venv** (`cd api && .venv/bin/pip install pgvector`), then pin the exact resolved version in `api/requirements.txt` — the repo pins every dependency, so use the version `pip` actually installed.
 - [ ] **Step 3: Add config fields** to `api/app/config.py` (mirror the `llm_*` block):
   ```python
   # Embeddings for the sermon archive index. OpenAI-compatible endpoint via
@@ -91,7 +92,7 @@
 
 ## Task 2: Migration 0015 + model
 
-- [ ] **Step 1: Create `api/alembic/versions/0015_create_sermon_chunks.py`** (down_revision = `0014_add_youtube_metadata`):
+- [ ] **Step 1: Create `api/alembic/versions/0016_create_sermon_chunks.py`** (down_revision = `"0015_add_sermon_youtube_title"`, the current head):
   ```python
   def upgrade() -> None:
       op.execute("CREATE EXTENSION IF NOT EXISTS vector")
@@ -155,7 +156,10 @@
       )
   ```
   (On SQLite the variant stores a JSON string — enough for CRUD tests; all vector math is Postgres-only and excluded from unit tests.)
-- [ ] **Step 3: Register the model** — import it in the same place `TranscriptionJob` is registered, and add the import to `api/tests/conftest.py` (mirroring the existing `# noqa: F401` pattern).
+- [ ] **Step 3: Register the model** — import it in the same place `TranscriptionJob` is registered, and add to `api/tests/conftest.py`:
+  ```python
+  from app.models import sermon_chunk  # noqa: F401 — registers sermon_chunks in metadata
+  ```
 - [ ] **Step 4:** Run `alembic upgrade head` against the local Docker DB and `alembic downgrade -1 && alembic upgrade head` to prove reversibility.
 - [ ] **Step 5:** Add the dirty-tracking columns to **`sermons`** in the same migration:
   ```python
@@ -204,7 +208,7 @@ Mirror `follow_up.py` structure exactly:
 
 ## Task 5: Worker + transcript-edit hooks
 
-- [ ] **Step 1: Worker hook** in `_process_transcription_job` right after the successful commit (where `transcript_status = "ready"` is set, line ~341):
+- [ ] **Step 1: Worker hook** in `_process_transcription_job` right after the successful commit (the `sermon.transcript_status = "ready"` + `db.commit()` pair at `api/app/services/transcription.py:385-387`):
   ```python
   try:
       from app.services.sermon_index import index_sermon
@@ -212,7 +216,7 @@ Mirror `follow_up.py` structure exactly:
   except Exception:
       print(f"[index] Embedding failed for {sermon.id}: sweep will retry")
   ```
-- [ ] **Step 2: Paste-transcript hook** in `update_transcript` (line ~306): after commit, when the transcript is non-empty, clear `transcript_embedded_at` and fire the same guarded inline `index_sermon` call. (Endpoints are sync; `index_sermon` is async — call it via `asyncio.run`-free pattern: make the router handler async or offload like the existing follow-up generate endpoint does. Match whatever pattern the file already uses.)
+- [ ] **Step 2: Paste-transcript hook** in `update_transcript` (`api/app/routers/sermons.py:307`, currently a sync `def`): after commit, when the transcript is non-empty, clear `transcript_embedded_at` and fire the same guarded inline `index_sermon` call. Convert the handler to `async def` and `await` it — that is exactly the pattern the existing `generate_follow_up` handler (line 157) already uses for its async provider call.
 - [ ] **Step 3: Create hook:** `create_sermon` with a supplied transcript ends at `ready` — route through the same guarded inline call.
 - [ ] **Step 4: Tests:** worker completion triggers a single index call (mock provider monkeypatched); a transcript edit clears `transcript_embedded_at`; an indexing exception never fails the transcript save.
 

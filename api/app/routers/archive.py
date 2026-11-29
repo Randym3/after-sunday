@@ -1,0 +1,42 @@
+import uuid
+
+from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy.orm import Session
+
+from app.auth import get_current_user_uuid
+from app.config import get_settings
+from app.db import get_db
+from app.schemas.archive import ArchiveAskRequest, ArchiveAskResponse
+from app.services.archive_qa import ask_archive
+
+router = APIRouter(prefix="/archive", tags=["archive"])
+
+
+@router.post("/ask", response_model=ArchiveAskResponse)
+async def ask(
+    payload: ArchiveAskRequest,
+    db: Session = Depends(get_db),
+    _user: uuid.UUID = Depends(get_current_user_uuid),
+):
+    """Answer a staff question from the sermon archive (draft for review).
+
+    503 when no LLM key is configured, 502 on provider/parsing failures.
+    """
+    if not get_settings().llm_api_key:
+        raise HTTPException(
+            status_code=503,
+            detail="LLM_API_KEY is not configured — the archive Q&A is unavailable.",
+        )
+
+    try:
+        result = await ask_archive(db, question=payload.question)
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Archive answer failed: {exc}"
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502, detail=f"Archive answer failed: {exc}"
+        ) from exc
+
+    return result

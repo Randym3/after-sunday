@@ -1,6 +1,9 @@
 services:
   db:
-    image: postgres:16-alpine
+    # pgvector/pgvector:pg16 = postgres:16-alpine + the pgvector extension
+    # (used by the sermon archive embeddings). Same PG major version, so the
+    # named volume carries over untouched.
+    image: pgvector/pgvector:pg16
     container_name: after-sunday-db
     environment:
       POSTGRES_USER: after_sunday

@@ -11,7 +11,9 @@ name: after-sunday
 
 services:
   db:
-    image: postgres:16-alpine
+    # pgvector/pgvector:pg16 = postgres:16-alpine + the pgvector extension
+    # (used by the sermon archive embeddings).
+    image: pgvector/pgvector:pg16
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
@@ -42,6 +44,9 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL}
       LLM_API_KEY: ${LLM_API_KEY}
       LLM_MODEL: ${LLM_MODEL}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL}
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL}
       RESEND_API_KEY: ${RESEND_API_KEY}
       EMAIL_FROM: ${EMAIL_FROM}
       SECRET_KEY: ${SECRET_KEY}
