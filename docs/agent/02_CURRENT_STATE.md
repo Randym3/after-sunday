@@ -222,7 +222,7 @@ POST   /archive/ask            -> answer draft + citations from the sermon archi
 
 - **Postgres**: local Docker container (`api/docker-compose.yml`, `postgres:16-alpine`) mapped to host port **5433** because a native Postgres 17 (EDB, launchd) already occupies 5432 on this machine. Named volume `after_sunday_pgdata`.
 - **Migrations**: Alembic (`api/alembic/versions/`): sermon/member/media/transcription/group migrations, campaign migrations `0008`–`0011`, `0012_add_sermon_ai_metadata` (follow-up provider/model), and `0016_create_sermon_chunks` (pgvector archive index + `sermons.transcript_embedded_at`/`transcript_embedded_model` dirty tracking). The `0015` revision adds `sermons.youtube_title`.
-- **Archive index ("Ask the archive")**: `sermon_chunks` table (composite PK `sermon_id`+`chunk_index`, pgvector `vector(1536)` embedding, HNSW + GIN indexes, cascade delete). `api/app/services/embeddings.py` (OpenAI-compatible + deterministic mock providers), `api/app/services/sermon_index.py` (chunker with exact char offsets, idempotent `index_sermon`, dirty detection, hybrid retrieval = pgvector cosine + Postgres full-text merged by reciprocal rank fusion), `api/app/services/archive_qa.py` (grounded answer drafts citing `[n]` excerpts, invalid citations filtered). Hooking is automatic via `api/app/services/archive_hooks.py`: worker completion, both transcript PATCH endpoints, and create-with-transcript (re-)embed inline; failures never break the caller and the `api/scripts/embed_sermon_archive.py` sweep (`--dry-run/--limit/--force/--sermon-id`) converges the rest. The DB images are `pgvector/pgvector:pg16` (local + production compose) so the `vector` extension is available.
+- **Archive index ("Ask the archive")**: `sermon_chunks` table (composite PK `sermon_id`+`chunk_index`, pgvector `vector(1536)` embedding, HNSW + GIN indexes, cascade delete). `api/app/services/embeddings.py` (OpenAI-compatible + deterministic mock providers), `api/app/services/sermon_index.py` (chunker with exact char offsets, idempotent `index_sermon`, dirty detection, hybrid retrieval = pgvector cosine + Postgres full-text merged by reciprocal rank fusion), `api/app/services/archive_qa.py` (grounded answer drafts citing `[n]` excerpts, invalid citations filtered). Hooking is automatic via `api/app/services/archive_hooks.py`: worker completion, both transcript PATCH endpoints, and create-with-transcript (re-)embed inline; failures never break the caller and the `api/scripts/embed_sermon_archive.py` sweep (`--dry-run/--limit/--force/--sermon-id`) converges the rest. The local database image is `pgvector/pgvector:pg16` so the `vector` extension is available.
 - **Members** now carry `groupIds` (`MemberRead.group_ids` → camelCase `groupIds`), synced on create/update via `_sync_member_groups`; groups carry `memberCount`.
 - **Media storage**: `api/app/storage.py` defines a `StorageBackend` interface with a `LocalDiskBackend` writing to `api/storage/` (gitignored). Chunk requests are content-type-relaxed (dragged-in files often report `application/octet-stream`); init is idempotent so retries reuse the storage key. Production swaps in S3/R2/Supabase Storage behind the same interface.
 - **Auth**: every request requires `Authorization: Bearer <supabase access token>`; FastAPI resolves the user via Supabase's `GET /auth/v1/user` (no new dependency). **No ownership scoping** — any authenticated user can read/edit/delete any sermon or member (a deliberate dev decision after the ownership-wall removal; revisit with multi-tenancy).
@@ -237,19 +237,9 @@ POST   /archive/ask            -> answer draft + citations from the sermon archi
 
 `.env.example` lives at the repository root. The actual env files are `web/.env` and `web/.env.local` (both gitignored), containing `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`. Note: `web/.env` historically held a `sb_secret_…` service-role key in the publishable-key slot; `.env.local` overrides it at runtime. A secret in a `NEXT_PUBLIC_` slot is dangerous if that file is ever committed — remove it.
 
-## Production Deployment (Oracle VM)
+## Deployment
 
-Containerization and production routing are implemented and verified locally (2026-08-21); the VM itself is not yet provisioned.
-
-- `api/Dockerfile` (python:3.12-slim, uvicorn; the transcription worker runs in-process via the app lifespan, so one container is the always-on worker) and `web/Dockerfile` (node:22-alpine multi-stage, Next.js **standalone** output — `output: "standalone"` added to `web/next.config.ts`). Both images build locally.
-- `docker-compose.production.yml` at the repo root: `caddy` (only published ports 80/443), `web`, `api`, and private `db` (postgres:16-alpine). Persistent data on the block volume via bind mounts at `/opt/after-sunday-data/{postgres,storage}`. Healthchecks + conservative resource limits.
-- `deploy/Caddyfile` (HTTPS via Caddy, `/api/*` prefix stripped → `api:8000`, `/media/*` → api, everything else → `web:3000`), `deploy/.env.production.example` (placeholders only; the web image also needs `NEXT_PUBLIC_SUPABASE_URL`/`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` as build args since they are inlined at build time).
-- `api/app/config.py` gained `web_origin` (default `http://localhost:3000`); `main.py` CORS now uses it. Covered by `api/tests/test_config.py`.
-- `deploy/scripts/`: `backup-local-db.sh`, `restore-production-db.sh`, `backup-production-db.sh`, `update-production.sh`, `rollback-production.sh`. Local dumps go to `backups/` (gitignored).
-- Runbooks: `docs/operations/oracle-vm.md` (provision/deploy/backup/update/rollback/recovery) and `docs/operations/oracle-vm-smoke-test.md`.
-- Verified: `docker build` for both images, `docker compose config` renders, `npm run lint`/`npm run build` pass, API tests pass.
-
-Not done here: OCI provisioning (console), DNS, ingress rules, secrets, local→VM database dump/restore, first deploy, Supabase URL config, hosted smoke tests.
+Deployment is not set up yet, and no hosting provider has been chosen.
 
 ## Lint / Build Status
 

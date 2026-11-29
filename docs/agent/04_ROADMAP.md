@@ -144,18 +144,9 @@ Status: test-email slice implemented (2026-08-14); campaign delivery remains pen
 - recipient validation for campaign sends
 - send status and error handling for campaign delivery
 
-## Phase 11 — Oracle Always Free VM Hosting
+## Phase 11 — Deployment
 
-Status: containerization and production routing implemented (2026-08-21); VM provisioning and first deploy pending.
-
-- production containers for `api` (FastAPI + asyncio transcription worker in one image) and `web` (Next.js standalone)
-- `docker-compose.production.yml` (Caddy / web / api / private db), `deploy/Caddyfile` (HTTPS, `/api` prefix strip), `deploy/.env.production.example`
-- `WEB_ORIGIN` setting replaces the hardcoded CORS localhost origin
-- DB migration + backup/update/rollback scripts under `deploy/scripts/`, runbook at `docs/operations/oracle-vm.md`, hosted smoke-test checklist at `docs/operations/oracle-vm-smoke-test.md`
-- recording uploads remain disabled; Supabase stays the auth provider; VM Postgres holds application rows only
-- this is a development/small-church hosting milestone — **not** completion of multi-tenant security, campaign delivery, or the official YouTube provider
-
-Remaining: OCI provisioning + DNS + ingress (operator, in console), secrets, database dump/restore, first deploy, hosted smoke tests, go/no-go review.
+Deployment will be planned later; no hosting provider has been chosen.
 
 ## Phase 12 — SaaS Expansion
 
@@ -177,7 +168,7 @@ Status: implemented (2026-09-18) with the mock embedding/answer providers; real 
 - `/app/ask` page — question box, searching swirl, draft answer with clickable `[n]` citation chips, citation cards linking to the sermon workspace
 - indexing is automatic: worker completion, transcript edits (both PATCH endpoints), and create-with-transcript all (re-)embed inline via `api/app/services/archive_hooks.py`; failures are non-fatal and leave the sermon stale for the sweep
 - `api/scripts/embed_sermon_archive.py` backfills/refreshes the archive (`--dry-run`, `--limit`, `--force`, `--sermon-id`); 615 ready transcripts await the real embedding run (~$0.12 with `text-embedding-3-small`)
-- DB: migration `0016_create_sermon_chunks` (pgvector, HNSW + GIN indexes, cascade FK) plus `sermons.transcript_embedded_at` / `transcript_embedded_model` dirty tracking; both compose files now use the `pgvector/pgvector:pg16` image
+- DB: migration `0016_create_sermon_chunks` (pgvector, HNSW + GIN indexes, cascade FK) plus `sermons.transcript_embedded_at` / `transcript_embedded_model` dirty tracking; the local compose file uses the `pgvector/pgvector:pg16` image
 - config: `EMBEDDING_BASE_URL` / `EMBEDDING_API_KEY` / `EMBEDDING_MODEL` (empty key = deterministic mock provider, dev only)
 - remaining (later milestones): answer history persistence, grounding follow-up drafts in past sermons, related-sermons on the workspace, audio seek links (needs stored utterance timestamps)
 
