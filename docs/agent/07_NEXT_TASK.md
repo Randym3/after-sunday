@@ -1,6 +1,12 @@
 # After Sunday — Next Recommended Task
 
-> **Status: completed 2026-08-08.** See the stabilization report in the agent thread for files changed, checks run, remaining mocks, and technical debt. `02_CURRENT_STATE.md` was updated to match. The next milestone is the FastAPI sermon vertical slice (`08_BACKEND_FIRST_SLICE.md`).
+> **No task is assigned right now (as of 2026-11-28).** Ask the user which milestone to take before starting work. The open items in `04_ROADMAP.md` are:
+>
+> - **Phase 10, campaign delivery.** Campaigns must require an approved draft (today `POST /campaigns` only checks that a subject and body exist), plus recipient validation and send status and errors.
+> - **Phase 11, first VM deploy.** OCI provisioning, secrets, dump/restore, hosted smoke tests.
+> - **Phase 13, real archive embeddings.** Run the backfill once `EMBEDDING_API_KEY` is set.
+>
+> The task below was completed on 2026-08-08 and is kept for history only. The FastAPI slice it pointed to (`08_BACKEND_FIRST_SLICE.md`) is also done.
 
 ## Task
 
