@@ -7,7 +7,7 @@
 //   ... --json                                                     # machine-readable output
 //
 // Step 1 (local): pull every test function out of api/tests and web test files,
-//   rank them by keyword overlap with each rule, keep the top 40.
+//   rank them by keyword overlap with each rule, keep the top 30.
 // Step 2 (Jev): one call per rule with two questions:
 //   covered (noul)  - does any listed test assert this rule?
 //   best (choice)   - which test checks it most directly (or "none")?
@@ -20,7 +20,8 @@ import { loadRules, projectRoot, decide, yesProbability, apiKey, log } from "../
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
 const ruleFilter = args.includes("--rule") ? args[args.indexOf("--rule") + 1] : null;
-// Keep state under ~32 KB: above that OpenRouter switches Jev to its slower, less accurate long-context mode.
+// Keep state small: TypeSafe caps each question at 32k tokens (state plus question) unless
+// long-context mode is turned on, and that mode is slower and less accurate.
 const MAX_CANDIDATES = 30;
 const BODY_CHARS = 600;
 
@@ -129,7 +130,7 @@ async function main() {
   const dry = flag("--dry-run");
   if (!dry && !apiKey()) {
     console.error(
-      "No Jev API key (JEV_API_KEY, OPENROUTER_API_KEY, or ~/.config/jev/api_key). " +
+      "No Jev API key (JEV_API_KEY, TYPESAFE_API_KEY, or ~/.config/jev/api_key). " +
         "Re-run with --dry-run to see keyword candidates only.",
     );
     process.exit(3);

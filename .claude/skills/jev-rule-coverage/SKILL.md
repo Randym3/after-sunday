@@ -46,4 +46,4 @@ Add a rule whenever `docs/agent/01_PRODUCT_SPEC.md` or `AGENTS.md` gains a non-n
 
 ## Cost and privacy
 
-There is one Jev call per rule, at about $0.04 per million input tokens. Only test names and the first ~600 characters of each candidate test body are sent, to OpenRouter by default. App data, `.env` files and `backups/` are never read. Results are logged to `.claude/jev/jev.log`, which is gitignored.
+There is one Jev call per rule, at about $0.04 per million input tokens. Only test names and the first ~600 characters of each candidate test body are sent, to TypeSafe's API (`api.typesafe.ai`). App data, `.env` files and `backups/` are never read. Results are logged to `.claude/jev/jev.log`, which is gitignored.

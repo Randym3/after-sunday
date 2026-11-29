@@ -1,8 +1,9 @@
 // Shared helpers for the Jev rule-check hook and the Jev skills.
 // No dependencies: Node 20+ (global fetch, AbortController).
 //
+// Calls TypeSafe's API directly: POST https://api.typesafe.ai/v1/systemone (docs.typesafe.ai/api).
 // Key lookup, first match wins:
-//   JEV_API_KEY or OPENROUTER_API_KEY env var
+//   JEV_API_KEY or TYPESAFE_API_KEY env var
 //   ~/.config/jev/api_key (one line, chmod 600)
 // Optional: JEV_ENDPOINT, JEV_MODEL, JEV_TIMEOUT_MS. Set JEV_GATE=off to turn the hook off.
 
@@ -14,8 +15,8 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 export const projectRoot = process.env.CLAUDE_PROJECT_DIR || path.resolve(here, "..", "..");
 export const logPath = path.join(here, "jev.log");
 
-export const ENDPOINT = process.env.JEV_ENDPOINT || "https://openrouter.ai/api/alpha/decisions";
-export const MODEL = process.env.JEV_MODEL || "typesafe/jev-1.14";
+export const ENDPOINT = process.env.JEV_ENDPOINT || "https://api.typesafe.ai/v1/systemone";
+export const MODEL = process.env.JEV_MODEL || "jev-1.14.0";
 const TIMEOUT_MS = Number(process.env.JEV_TIMEOUT_MS || 6000);
 
 export function loadRules() {
@@ -23,7 +24,7 @@ export function loadRules() {
 }
 
 export function apiKey() {
-  const fromEnv = process.env.JEV_API_KEY || process.env.OPENROUTER_API_KEY;
+  const fromEnv = process.env.JEV_API_KEY || process.env.TYPESAFE_API_KEY;
   if (fromEnv) return fromEnv.trim();
   try {
     return fs.readFileSync(path.join(os.homedir(), ".config", "jev", "api_key"), "utf8").trim() || null;
@@ -64,7 +65,10 @@ export function log(entry) {
   }
 }
 
-// One Jev call. Returns { answers, ms }. Throws on transport or API errors;
+// TypeSafe bills input tokens only: $0.042 per million (docs.typesafe.ai/models).
+const USD_PER_INPUT_TOKEN = 0.042 / 1e6;
+
+// One Jev call. Returns { answers, ms, tokens, cost }. Throws on transport or API errors;
 // callers decide whether that fails open (the hook) or reports (the skills).
 export async function decide({ state, questions }) {
   const key = apiKey();
@@ -83,7 +87,9 @@ export async function decide({ state, questions }) {
   }
   const body = await res.json();
   if (!body || typeof body.answers !== "object") throw new Error("Jev response had no answers");
-  return { answers: body.answers, ms, cost: body.usage?.cost };
+  const tokens = body.usage?.input_tokens;
+  const cost = typeof tokens === "number" ? Number((tokens * USD_PER_INPUT_TOKEN).toFixed(8)) : undefined;
+  return { answers: body.answers, ms, tokens, cost };
 }
 
 // Probability of "yes" for a noul answer, or null if the shape is unexpected.

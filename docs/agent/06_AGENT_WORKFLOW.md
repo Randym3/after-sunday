@@ -147,7 +147,11 @@ Ponytail pushes the agent toward the smallest change that works: reuse, the stan
 
 ### Jev key
 
-Jev is called through OpenRouter: `POST https://openrouter.ai/api/alpha/decisions`, model `typesafe/jev-1.14`. Override with `JEV_ENDPOINT` and `JEV_MODEL`. The key is read from `JEV_API_KEY`, then `OPENROUTER_API_KEY`, then `~/.config/jev/api_key`. Use the file when Claude runs from the desktop app, which may not load your shell profile.
+Jev is called directly on TypeSafe's API: `POST https://api.typesafe.ai/v1/systemone`, model `jev-1.14.0` (docs.typesafe.ai/api). Create the key in the TypeSafe console. The key is read from `JEV_API_KEY`, then `TYPESAFE_API_KEY`, then `~/.config/jev/api_key`. Use the file when Claude runs from the desktop app, which may not load your shell profile.
+
+Override with `JEV_ENDPOINT` and `JEV_MODEL`, for example to call Jev through a gateway such as OpenRouter (`https://openrouter.ai/api/alpha/decisions`, model `typesafe/jev-1.14`). That gateway needs its own key.
+
+Requests stay small on purpose. TypeSafe caps each question at 32k tokens unless long-context mode is turned on, and that mode is slower and less accurate.
 
 ### Keeping rules current
 
