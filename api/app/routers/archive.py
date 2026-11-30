@@ -37,11 +37,8 @@ async def ask(
                 for turn in payload.history
             ],
         )
-    except RuntimeError as exc:
-        raise HTTPException(
-            status_code=502, detail=f"Archive answer failed: {exc}"
-        ) from exc
     except Exception as exc:
+        print(f"[archive] /archive/ask failed: {type(exc).__name__}: {str(exc)[:300]}")
         raise HTTPException(
             status_code=502, detail=f"Archive answer failed: {exc}"
         ) from exc

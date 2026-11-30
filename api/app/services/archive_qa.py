@@ -269,8 +269,16 @@ async def ask_archive(
     if provider is None:
         provider = build_answer_provider()
     prompt = build_answer_prompt(question=question, hits=hits, history=history)
-    content = await provider.complete(prompt["system"], prompt["user"])
-    answer_text = parse_answer(content)
+    # One retry: the chat provider occasionally rate-limits, errors, or returns an empty/unreadable reply.
+    for attempt in range(2):
+        try:
+            content = await provider.complete(prompt["system"], prompt["user"])
+            answer_text = parse_answer(content)
+            break
+        except Exception as exc:
+            print(f"[archive] Answer attempt {attempt + 1} failed: {type(exc).__name__}: {str(exc)[:200]}")
+            if attempt == 1:
+                raise
 
     valid = set(range(1, len(hits) + 1))
     cited_numbers = extract_citation_numbers(answer_text, valid)
