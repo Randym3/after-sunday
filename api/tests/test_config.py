@@ -1,4 +1,4 @@
-from app.config import get_settings
+from app.config import Settings, get_settings
 
 
 def test_web_origin_can_be_configured(monkeypatch):
@@ -18,15 +18,14 @@ def test_web_origin_defaults_to_localhost():
         get_settings.cache_clear()
 
 
-def test_embedding_defaults():
-    get_settings.cache_clear()
-    try:
-        settings = get_settings()
-        assert settings.embedding_base_url == "https://api.openai.com/v1"
-        assert settings.embedding_api_key == ""
-        assert settings.embedding_model == "text-embedding-3-small"
-    finally:
-        get_settings.cache_clear()
+def test_embedding_defaults(monkeypatch):
+    for name in ("EMBEDDING_BASE_URL", "EMBEDDING_API_KEY", "EMBEDDING_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    # Code defaults only: ignore the developer's api/.env.
+    settings = Settings(_env_file=None)
+    assert settings.embedding_base_url == "https://api.openai.com/v1"
+    assert settings.embedding_api_key == ""
+    assert settings.embedding_model == "text-embedding-3-small"
 
 
 def test_embedding_can_be_configured(monkeypatch):
