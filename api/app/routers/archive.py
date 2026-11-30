@@ -29,7 +29,14 @@ async def ask(
         )
 
     try:
-        result = await ask_archive(db, question=payload.question)
+        result = await ask_archive(
+            db,
+            question=payload.question,
+            history=[
+                {"role": turn.role, "content": turn.content}
+                for turn in payload.history
+            ],
+        )
     except RuntimeError as exc:
         raise HTTPException(
             status_code=502, detail=f"Archive answer failed: {exc}"

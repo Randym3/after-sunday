@@ -1,9 +1,12 @@
 import { apiFetch } from "@/lib/api/client";
-import type { AskResponse } from "@/types/archive";
+import type { ArchiveHistoryTurn, AskResponse } from "@/types/archive";
 
-export function askArchive(question: string): Promise<AskResponse> {
+export function askArchive(
+  question: string,
+  history?: ArchiveHistoryTurn[]
+): Promise<AskResponse> {
   return apiFetch<AskResponse>("/archive/ask", {
     method: "POST",
-    body: JSON.stringify({ question }),
+    body: JSON.stringify({ question, history: history ?? [] }),
   });
 }

@@ -1,13 +1,24 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { askArchive } from "@/lib/api/archive";
 import { ApiError } from "@/lib/api/client";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
-import type { ArchiveCitation, AskResponse } from "@/types/archive";
+import type {
+  ArchiveAssistantMessage,
+  ArchiveChatMessage,
+  ArchiveCitation,
+  ArchiveHistoryTurn,
+} from "@/types/archive";
+
+const EXAMPLE_QUESTIONS = [
+  "What has our church taught about fear?",
+  "How have recent sermons described prayer?",
+  "What themes keep coming up in our sermons?",
+];
 
 function formatDate(value: string | null): string | null {
   if (!value) return null;
@@ -29,7 +40,13 @@ function citationLabel(citation: ArchiveCitation): string {
   return parts.join(" · ");
 }
 
-function AnswerText({ text }: { text: string }) {
+function AnswerText({
+  text,
+  citationPrefix,
+}: {
+  text: string;
+  citationPrefix: string;
+}) {
   // Render [n] markers as small citation chips; leave other text untouched.
   const segments = text.split(/(\[\d+\])/g);
   return (
@@ -40,7 +57,7 @@ function AnswerText({ text }: { text: string }) {
           return (
             <a
               key={index}
-              href={`#citation-${match[1]}`}
+              href={`#${citationPrefix}-${match[1]}`}
               className="mx-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1 align-baseline text-xs font-semibold text-primary hover:bg-primary/20"
             >
               {match[1]}
@@ -78,136 +95,282 @@ function AskingSwirl() {
   );
 }
 
+function CitedPassages({
+  message,
+  citationPrefix,
+}: {
+  message: ArchiveAssistantMessage;
+  citationPrefix: string;
+}) {
+  if (message.citations.length === 0) return null;
+
+  return (
+    <div className="mt-5 space-y-3">
+      <h3 className="text-sm font-semibold uppercase tracking-widest text-mint">
+        Cited passages
+      </h3>
+      {message.citations.map((citation, index) => (
+        <a
+          key={`${citation.sermonId}-${citation.chunkIndex}`}
+          id={`${citationPrefix}-${index + 1}`}
+          href={`/app/sermons/${citation.sermonId}`}
+          onClick={(event) => {
+            event.preventDefault();
+            window.location.href = `/app/sermons/${citation.sermonId}`;
+          }}
+          className="block"
+        >
+          <Card className="transition hover:shadow-lg">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-ink">
+                  [{index + 1}] {citation.title ?? "Untitled sermon"}
+                </p>
+                {citationLabel(citation) ? (
+                  <p className="mt-0.5 text-xs text-ink-soft">
+                    {citationLabel(citation)}
+                  </p>
+                ) : null}
+              </div>
+              <span
+                className="shrink-0 text-xs font-medium text-primary hover:underline"
+                aria-hidden
+              >
+                Open sermon →
+              </span>
+            </div>
+            <p className="mt-3 border-l-2 border-mint/40 pl-3 text-sm italic leading-6 text-ink-soft">
+              “{citation.excerpt}”
+            </p>
+          </Card>
+        </a>
+      ))}
+    </div>
+  );
+}
+
+function AssistantMessage({
+  message,
+  messageIndex,
+}: {
+  message: ArchiveAssistantMessage;
+  messageIndex: number;
+}) {
+  if (message.error) {
+    return (
+      <div
+        role="alert"
+        className="rounded-3xl border border-red-200 bg-red-50 px-5 py-4 text-sm leading-6 text-red-800"
+      >
+        {message.content}
+      </div>
+    );
+  }
+
+  const citationPrefix = `citation-${messageIndex}`;
+  return (
+    <Card>
+      <div className="mb-4 flex items-center justify-between gap-4">
+        <h2 className="text-sm font-semibold uppercase tracking-widest text-mint">
+          Draft answer
+        </h2>
+        <span className="text-right text-xs text-ink-soft">
+          {message.retrieved} passage
+          {message.retrieved === 1 ? "" : "s"} found
+          {message.aiModel
+            ? ` · ${message.aiProvider}/${message.aiModel}`
+            : ""}
+        </span>
+      </div>
+      <AnswerText text={message.content} citationPrefix={citationPrefix} />
+      <p className="mt-4 text-xs leading-5 text-ink-soft">
+        AI-generated draft for staff review — verify the cited passages before
+        using this content anywhere.
+      </p>
+      <CitedPassages message={message} citationPrefix={citationPrefix} />
+    </Card>
+  );
+}
+
 export function AskArchive() {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const [result, setResult] = useState<AskResponse | null>(null);
+  const [messages, setMessages] = useState<ArchiveChatMessage[]>([]);
+  const threadRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const { toast } = useToast();
 
-  const submit = useCallback(async () => {
-    const trimmed = question.trim();
-    if (!trimmed || loading) return;
-    setLoading(true);
-    setResult(null);
-    try {
-      const response = await askArchive(trimmed);
-      setResult(response);
-    } catch (error) {
-      const message =
-        error instanceof ApiError
-          ? error.message
-          : "Something went wrong while searching the archive.";
-      toast(message, "error");
-    } finally {
-      setLoading(false);
-    }
-  }, [question, loading, toast]);
+  useEffect(() => {
+    const thread = threadRef.current;
+    if (thread) thread.scrollTop = thread.scrollHeight;
+  }, [messages, loading]);
+
+  useEffect(() => {
+    if (!loading) inputRef.current?.focus();
+  }, [loading]);
+
+  const submitQuestion = useCallback(
+    async (value: string) => {
+      const trimmed = value.trim();
+      if (!trimmed || loading) return;
+
+      const history: ArchiveHistoryTurn[] = messages
+        .filter((message) => !("error" in message && message.error))
+        // The API caps each history turn at 4000 chars; trim long answers instead of failing the follow-up.
+        .map(({ role, content }) => ({ role, content: content.slice(0, 4000) }))
+        .slice(-10);
+      const userMessage = { role: "user" as const, content: trimmed };
+
+      setMessages((current) => [...current, userMessage]);
+      setQuestion("");
+      setLoading(true);
+
+      try {
+        const response = await askArchive(trimmed, history);
+        const assistantMessage: ArchiveAssistantMessage = {
+          ...response,
+          role: "assistant",
+          content: response.answer,
+        };
+        setMessages((current) => [...current, assistantMessage]);
+      } catch (error) {
+        const message =
+          error instanceof ApiError
+            ? error.message
+            : "Something went wrong while searching the archive.";
+        toast(message, "error");
+        setMessages((current) => [
+          ...current,
+          {
+            role: "assistant",
+            content: message,
+            citations: [],
+            retrieved: 0,
+            aiProvider: null,
+            aiModel: null,
+            error: true,
+          },
+        ]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [loading, messages, toast]
+  );
+
+  const startNewConversation = useCallback(() => {
+    if (loading) return;
+    setMessages([]);
+    setQuestion("");
+  }, [loading]);
 
   return (
     <div className="space-y-6">
+      <div
+        ref={threadRef}
+        role="log"
+        aria-live="polite"
+        aria-label="Archive conversation"
+        className="max-h-[min(62vh,720px)] space-y-4 overflow-y-auto pr-1"
+      >
+        {messages.length === 0 ? (
+          <Card className="bg-panel-2">
+            <p className="text-sm leading-6 text-ink-soft">
+              Ask about what your church has heard and taught across its sermon
+              archive. After Sunday will draft a grounded answer with cited
+              passages for staff review.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2">
+              {EXAMPLE_QUESTIONS.map((example) => (
+                <Button
+                  key={example}
+                  type="button"
+                  variant="secondary"
+                  disabled={loading}
+                  onClick={() => void submitQuestion(example)}
+                  className="text-left"
+                >
+                  {example}
+                </Button>
+              ))}
+            </div>
+          </Card>
+        ) : null}
+
+        {messages.map((message, index) =>
+          message.role === "user" ? (
+            <div
+              key={`${message.role}-${index}`}
+              className="ml-auto max-w-3xl rounded-3xl bg-primary px-5 py-3 text-[15px] leading-7 text-white shadow-sm"
+            >
+              <p className="whitespace-pre-wrap">{message.content}</p>
+            </div>
+          ) : (
+            <AssistantMessage
+              key={`${message.role}-${index}`}
+              message={message}
+              messageIndex={index}
+            />
+          )
+        )}
+
+        {loading ? (
+          <Card>
+            <AskingSwirl />
+          </Card>
+        ) : null}
+      </div>
+
       <Card>
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void submit();
+            void submitQuestion(question);
           }}
-          className="flex flex-col gap-3 sm:flex-row"
+          className="flex flex-col gap-3 sm:flex-row sm:items-end"
         >
-          <input
-            type="text"
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="Ask about past sermons — e.g. “What has the pastor said about fear?”"
-            maxLength={1000}
-            aria-label="Your question"
-            className="w-full rounded-full border border-edge bg-panel-2 px-5 py-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
-          />
+          <div className="w-full">
+            <label htmlFor="archive-question" className="sr-only">
+              Your question
+            </label>
+            <textarea
+              ref={inputRef}
+              id="archive-question"
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  void submitQuestion(question);
+                }
+              }}
+              placeholder="Ask a follow-up about past sermons…"
+              maxLength={1000}
+              rows={2}
+              disabled={loading}
+              className="w-full resize-none rounded-2xl border border-edge bg-panel-2 px-5 py-3 text-sm text-ink placeholder:text-ink-soft/70 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-60"
+            />
+            <p className="mt-2 text-xs text-ink-soft">
+              Press Enter to ask · Shift+Enter for a new line
+            </p>
+          </div>
           <Button type="submit" disabled={loading || !question.trim()}>
             {loading ? "Searching…" : "Ask"}
           </Button>
         </form>
       </Card>
 
-      {loading ? (
-        <Card>
-          <AskingSwirl />
-        </Card>
-      ) : null}
-
-      {result ? (
-        <>
-          <Card>
-            <div className="mb-4 flex items-center justify-between gap-4">
-              <h2 className="text-sm font-semibold uppercase tracking-widest text-mint">
-                Draft answer
-              </h2>
-              <span className="text-xs text-ink-soft">
-                {result.retrieved} passage{result.retrieved === 1 ? "" : "s"} found
-                {result.aiModel ? ` · ${result.aiProvider}/${result.aiModel}` : ""}
-              </span>
-            </div>
-            <AnswerText text={result.answer} />
-            <p className="mt-4 text-xs leading-5 text-ink-soft">
-              AI-generated draft for staff review — verify the cited passages
-              before using this content anywhere.
-            </p>
-          </Card>
-
-          {result.citations.length > 0 ? (
-            <div className="space-y-3">
-              <h2 className="text-sm font-semibold uppercase tracking-widest text-mint">
-                Cited passages
-              </h2>
-              {result.citations.map((citation, index) => (
-                <a
-                  key={`${citation.sermonId}-${citation.chunkIndex}`}
-                  id={`citation-${index + 1}`}
-                  href={`/app/sermons/${citation.sermonId}`}
-                  onClick={(event) => {
-                    event.preventDefault();
-                    window.location.href = `/app/sermons/${citation.sermonId}`;
-                  }}
-                  className="block"
-                >
-                  <Card className="transition hover:shadow-lg">
-                    <div className="flex items-start justify-between gap-4">
-                      <div>
-                        <p className="text-sm font-semibold text-ink">
-                          [{index + 1}]{" "}
-                          {citation.title ?? "Untitled sermon"}
-                        </p>
-                        {citationLabel(citation) ? (
-                          <p className="mt-0.5 text-xs text-ink-soft">
-                            {citationLabel(citation)}
-                          </p>
-                        ) : null}
-                      </div>
-                      <span
-                        className="shrink-0 text-xs font-medium text-primary hover:underline"
-                        aria-hidden
-                      >
-                        Open sermon →
-                      </span>
-                    </div>
-                    <p className="mt-3 border-l-2 border-mint/40 pl-3 text-sm italic leading-6 text-ink-soft">
-                      “{citation.excerpt}”
-                    </p>
-                  </Card>
-                </a>
-              ))}
-            </div>
-          ) : null}
-        </>
-      ) : null}
-
-      {!loading && !result ? (
-        <Card className="bg-panel-2">
-          <p className="text-sm leading-6 text-ink-soft">
-            Ask a question and After Sunday will search every indexed sermon
-            transcript, then draft an answer with citations to the passages it
-            used. The archive grows as sermons are added.
-          </p>
-        </Card>
+      {messages.length > 0 ? (
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={loading}
+            onClick={startNewConversation}
+          >
+            New conversation
+          </Button>
+        </div>
       ) : null}
     </div>
   );
