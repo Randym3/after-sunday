@@ -19,7 +19,6 @@ from datetime import date, datetime, timezone
 import sqlalchemy as sa
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.models.sermon import Sermon
 from app.models.sermon_chunk import SermonChunk
 from app.services.embeddings import EmbeddingProvider, build_embedding_provider
@@ -359,14 +358,13 @@ async def search_archive(
     if not query:
         return []
 
-    settings = get_settings()
-    provider = build_embedding_provider()
-    if settings.embedding_api_key or provider.provider_name == "mock":
-        query_vector = (await provider.embed([query]))[0]
-    else:  # pragma: no cover - defensive
-        query_vector = (await provider.embed([query]))[0]
-
-    vector_hits = _vector_leg(db, query_vector, candidate_limit=25)
+    try:
+        query_vector = (await build_embedding_provider().embed([query]))[0]
+        vector_hits = _vector_leg(db, query_vector, candidate_limit=25)
+    except Exception as exc:
+        # Provider down or out of quota: answer from keyword matches instead of failing the question.
+        print(f"[archive] Query embedding failed, keyword search only ({type(exc).__name__})")
+        vector_hits = []
     keyword_hits = _keyword_leg(db, query, candidate_limit=25)
     merged = _rrf_merge([vector_hits, keyword_hits], limit=limit)
     if not merged:

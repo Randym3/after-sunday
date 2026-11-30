@@ -292,3 +292,24 @@ def test_search_archive_respects_limit(db_session, mock_provider):
         sermon_index.search_archive(db_session, query="prayer fasting", limit=3)
     )
     assert 0 < len(hits) <= 3
+
+
+def test_search_falls_back_to_keywords_when_query_embedding_fails(db_session, monkeypatch):
+    """An embedding outage or quota error must not break archive questions."""
+
+    class FailingProvider:
+        async def embed(self, texts):
+            raise RuntimeError("quota exceeded")
+
+    monkeypatch.setattr(sermon_index, "build_embedding_provider", lambda: FailingProvider())
+    seen = {}
+    monkeypatch.setattr(
+        sermon_index,
+        "_keyword_leg",
+        lambda db, query, candidate_limit: seen.setdefault("query", query) and [],
+    )
+
+    hits = asyncio.run(sermon_index.search_archive(db_session, query="forgiveness"))
+
+    assert hits == []
+    assert seen["query"] == "forgiveness"

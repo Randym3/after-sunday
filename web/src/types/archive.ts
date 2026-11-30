@@ -1,3 +1,10 @@
+export type ArchiveMessageRole = "user" | "assistant";
+
+export interface ArchiveHistoryTurn {
+  role: ArchiveMessageRole;
+  content: string;
+}
+
 export interface ArchiveCitation {
   sermonId: string;
   chunkIndex: number;
@@ -16,3 +23,22 @@ export interface AskResponse {
   aiProvider: string | null;
   aiModel: string | null;
 }
+
+export interface ArchiveAssistantMessage {
+  role: "assistant";
+  content: string;
+  citations: ArchiveCitation[];
+  retrieved: number;
+  aiProvider: string | null;
+  aiModel: string | null;
+  error?: boolean;
+}
+
+export interface ArchiveUserMessage {
+  role: "user";
+  content: string;
+}
+
+export type ArchiveChatMessage =
+  | ArchiveUserMessage
+  | ArchiveAssistantMessage;

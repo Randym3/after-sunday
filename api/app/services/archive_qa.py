@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Mapping, Protocol
 
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.services.follow_up import _parse_json_object
 from app.services.sermon_index import SearchHit, search_archive
 
 SYSTEM_PROMPT = (
@@ -23,7 +24,9 @@ SYSTEM_PROMPT = (
     "using ONLY the numbered sermon excerpts provided. Cite excerpts inline "
     "as [1], [2]. If the excerpts don't contain the answer, say so plainly "
     "— never invent quotes, scripture, or events. Write in a warm, pastoral "
-    "tone. Respond only with JSON: {\"answer\": str}."
+    "tone. For questions about what the church teaches or believes, synthesize "
+    "across the sermons and mention the preacher and date where helpful. "
+    "Respond only with JSON: {\"answer\": str}."
 )
 
 NO_HITS_ANSWER = (
@@ -35,7 +38,26 @@ NO_HITS_ANSWER = (
 _CITATION_RE = re.compile(r"\[(\d+)\]")
 
 
-def build_answer_prompt(*, question: str, hits: list[SearchHit]) -> dict:
+HistoryTurn = Mapping[str, str] | tuple[str, str]
+
+
+def _history_role_content(turn: HistoryTurn) -> tuple[str, str]:
+    if isinstance(turn, Mapping):
+        return turn["role"], turn["content"]
+    return turn
+
+
+def _format_history(history: list[HistoryTurn]) -> str:
+    # Old [n] markers point at earlier turns' excerpts; drop them so they can't be confused with this turn's.
+    return "\n".join(
+        f"{role}: {re.sub(r'\s*\[\d+\]', '', content)}"
+        for role, content in (_history_role_content(turn) for turn in history[-6:])
+    )
+
+
+def build_answer_prompt(
+    *, question: str, hits: list[SearchHit], history: list[HistoryTurn] | None = None
+) -> dict:
     """Build the exact system + user messages sent to the chat LLM."""
     excerpts: list[str] = []
     for i, hit in enumerate(hits, start=1):
@@ -50,10 +72,15 @@ def build_answer_prompt(*, question: str, hits: list[SearchHit]) -> dict:
         excerpts.append(f"[{i}] {header}\n{hit.content}")
 
     numbered = "\n\n".join(excerpts)
+    conversation = (
+        f"Conversation so far:\n{_format_history(history)}\n\n"
+        if history
+        else ""
+    )
     return {
         "system": SYSTEM_PROMPT,
         "user": (
-            f"Question: {question}\n\n"
+            f"{conversation}Question: {question}\n\n"
             f"Sermon excerpts:\n\n{numbered}\n\n"
             f"Answer the question using only these excerpts, citing them "
             f"inline as [1], [2], and so on."
@@ -67,15 +94,35 @@ def parse_answer(content: str) -> str:
     Tolerates markdown fences or surrounding prose; raises RuntimeError on
     unparsable output (mapped to 502 by the endpoint).
     """
-    import json
-
-    from app.services.follow_up import _parse_json_object
-
-    data = _parse_json_object(content)
+    try:
+        data = _parse_json_object(content)
+    except RuntimeError:
+        data = _lenient_answer_object(content)
     answer = data.get("answer")
     if not isinstance(answer, str) or not answer.strip():
         raise RuntimeError("LLM response was missing an answer string")
     return answer.strip()
+
+
+_ANSWER_FIELD_RE = re.compile(r'"answer"\s*:\s*"(.*)"\s*}?\s*(?:```)?\s*$', re.DOTALL)
+
+
+def _lenient_answer_object(content: str) -> dict:
+    """Rescue {"answer": "..."} replies with raw newlines or unescaped quotes inside the string."""
+    import json
+
+    start, end = content.find("{"), content.rfind("}")
+    if 0 <= start < end:
+        try:
+            data = json.loads(content[start : end + 1], strict=False)
+            if isinstance(data, dict):
+                return data
+        except ValueError:
+            pass
+    match = _ANSWER_FIELD_RE.search(content)
+    if match:
+        return {"answer": match.group(1).replace('\\"', '"').replace("\\n", "\n")}
+    raise RuntimeError(f"LLM returned invalid JSON: {content[:200]!r}")
 
 
 def extract_citation_numbers(text: str, valid: set[int]) -> list[int]:
@@ -184,17 +231,44 @@ class ArchiveAnswer:
 
 
 async def ask_archive(
-    db: Session, *, question: str, limit: int = 8
+    db: Session,
+    *,
+    question: str,
+    history: list[HistoryTurn] | None = None,
+    limit: int = 8,
 ) -> ArchiveAnswer:
     """Retrieve excerpts and ask the chat LLM for a grounded answer draft."""
-    hits = await search_archive(db, query=question, limit=limit)
+    provider = build_answer_provider() if history else None
+    standalone_question = question
+    if history and provider is not None:
+        try:
+            rewrite = await provider.complete(
+                (
+                    "Rewrite the latest question as a standalone archive search "
+                    "query. Respond only with JSON: {\"query\": str}."
+                ),
+                (
+                    f"Conversation so far:\n{_format_history(history)}\n\n"
+                    f"Latest question: {question}"
+                ),
+            )
+            data = _parse_json_object(rewrite)
+            query = data.get("query")
+            if isinstance(query, str) and query.strip():
+                standalone_question = query.strip()
+        except Exception:
+            standalone_question = question
+
+    raw_hits = await search_archive(db, query=standalone_question, limit=24)
+    hits = _cap_hits_per_sermon(raw_hits, limit=limit)
     if not hits:
         return ArchiveAnswer(
             answer=NO_HITS_ANSWER, citations=[], retrieved=0
         )
 
-    provider = build_answer_provider()
-    prompt = build_answer_prompt(question=question, hits=hits)
+    if provider is None:
+        provider = build_answer_provider()
+    prompt = build_answer_prompt(question=question, hits=hits, history=history)
     content = await provider.complete(prompt["system"], prompt["user"])
     answer_text = parse_answer(content)
 
@@ -237,3 +311,18 @@ async def ask_archive(
         ai_provider=provider.provider_name,
         ai_model=provider.model_name,
     )
+
+
+def _cap_hits_per_sermon(hits: list[SearchHit], *, limit: int) -> list[SearchHit]:
+    """Keep retrieval order while limiting each sermon to two excerpts."""
+    counts: dict[object, int] = {}
+    selected: list[SearchHit] = []
+    for hit in hits:
+        count = counts.get(hit.sermon_id, 0)
+        if count >= 2:
+            continue
+        selected.append(hit)
+        counts[hit.sermon_id] = count + 1
+        if len(selected) >= limit:
+            break
+    return selected
