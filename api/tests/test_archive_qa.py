@@ -446,3 +446,38 @@ def test_endpoint_503_without_llm_key(client, db_session, monkeypatch):
         assert "LLM" in response.json()["detail"]
     finally:
         get_settings.cache_clear()
+
+
+def test_ask_archive_retries_a_failed_answer_once(db_session, monkeypatch):
+    replies = iter([RuntimeError("Groq 429"), '{"answer": "Flee temptation [1]."}'])
+
+    class FlakyProvider:
+        provider_name = "fake"
+        model_name = "fake-model"
+
+        async def complete(self, system, user):
+            reply = next(replies)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply
+
+    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FlakyProvider())
+    monkeypatch.setattr(archive_qa, "search_archive", lambda db, **kw: _async_return([_hit(1)]))
+
+    answer = asyncio.run(archive_qa.ask_archive(db_session, question="lust?"))
+    assert answer.answer == "Flee temptation [1]."
+
+
+def test_ask_archive_gives_up_after_two_failed_answers(db_session, monkeypatch):
+    class BrokenProvider:
+        provider_name = "fake"
+        model_name = "fake-model"
+
+        async def complete(self, system, user):
+            return ""
+
+    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: BrokenProvider())
+    monkeypatch.setattr(archive_qa, "search_archive", lambda db, **kw: _async_return([_hit(1)]))
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(archive_qa.ask_archive(db_session, question="lust?"))
