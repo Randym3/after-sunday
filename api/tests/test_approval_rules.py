@@ -1,7 +1,6 @@
 """Server-side enforcement of the human-approval rule for AI follow-ups."""
 
 import uuid
-from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
@@ -41,45 +40,35 @@ def _sermon(db_session, ai_draft_status="approved", email_status="ready"):
     return sermon
 
 
-def _member(db_session):
-    from app.models.member import Member
-
-    member = Member(
-        created_by_user_id=uuid.uuid4(),
-        first_name="Ada",
-        last_name="Lovelace",
-        email=f"ada-{uuid.uuid4().hex[:8]}@example.com",
-    )
-    db_session.add(member)
-    db_session.commit()
-    return member
-
-
-def _campaign_payload(sermon, member):
+def _send_payload(sermon):
     return {
-        "name": "Sunday follow-up",
         "sermonId": str(sermon.id),
-        "memberIds": [str(member.id)],
-        "sendAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        "audience": "email_list",
+        "emails": "ada@example.com",
     }
 
 
-def test_campaign_rejected_when_draft_not_approved(client, db_session):
-    from app.models.campaign import Campaign
+def test_send_rejected_when_draft_not_approved(client, db_session):
+    from app.models.follow_up_send import FollowUpSend
 
     sermon = _sermon(db_session, ai_draft_status="draft_ready", email_status="draft")
-    response = client.post("/campaigns", json=_campaign_payload(sermon, _member(db_session)))
+    response = client.post("/sends", json=_send_payload(sermon))
 
     assert response.status_code == 409
     assert "Approve" in response.json()["detail"]
-    assert db_session.query(Campaign).count() == 0
+    assert db_session.query(FollowUpSend).count() == 0
 
 
-def test_campaign_created_when_draft_approved(client, db_session):
+def test_send_created_from_approved_snapshot(client, db_session, monkeypatch):
     sermon = _sermon(db_session)
-    response = client.post("/campaigns", json=_campaign_payload(sermon, _member(db_session)))
+    monkeypatch.setattr(
+        "app.services.sends.send_follow_up_email",
+        lambda **_kwargs: None,
+    )
+    response = client.post("/sends", json=_send_payload(sermon))
 
     assert response.status_code == 201
+    assert response.json()["status"] == "sent"
     assert response.json()["subject"] == "A thought from Sunday"
 
 

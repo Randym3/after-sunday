@@ -3,8 +3,8 @@ import { Button } from "@/components/ui/Button";
 
 const questions = [
   ["Do I need a perfect transcript?", "No. Start with a recording, notes, or the transcript you already have. The workflow can improve as your process gets better."],
-  ["Does AI send emails automatically?", "No. Drafts need human review and approval. You choose the recipients and when a campaign goes out."],
-  ["Can I test the email first?", "Yes. Send a test to a member or any email address before approving the final campaign."],
+  ["Does AI send emails automatically?", "No. Drafts need human review and approval. You choose the recipients and when a follow-up goes out."],
+  ["Can I test the email first?", "Yes. Send a test to a member or any email address before approving the final follow-up."],
 ];
 
 export function CtaSection() {

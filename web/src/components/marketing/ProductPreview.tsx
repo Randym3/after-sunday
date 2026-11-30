@@ -2,7 +2,7 @@ const workflowRows = [
   { number: "01", command: "Add sermon", detail: "recording or transcript", state: "READY", tone: "green" },
   { number: "02", command: "Review transcript", detail: "sermon context", state: "READY", tone: "green" },
   { number: "03", command: "Draft follow-up", detail: "AI summary + questions", state: "REVIEW", tone: "blue" },
-  { number: "04", command: "Send campaign", detail: "group · schedule", state: "WAITING", tone: "muted" },
+  { number: "04", command: "Send follow-up", detail: "group · schedule", state: "WAITING", tone: "muted" },
 ];
 
 export function ProductPreview() {
@@ -76,7 +76,7 @@ export function ProductPreview() {
         <div className="grid grid-cols-4 gap-2 font-mono text-[9px] text-[#7a8580]">
           <span><b className="text-[#2161e8]">/sermons</b><br />source</span>
           <span><b className="text-[#2161e8]">/draft</b><br />review</span>
-          <span><b className="text-[#2161e8]">/campaign</b><br />recipients</span>
+          <span><b className="text-[#2161e8]">/sends</b><br />recipients</span>
           <span><b className="text-[#2161e8]">/send</b><br />one time</span>
         </div>
       </div>

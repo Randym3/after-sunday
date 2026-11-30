@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/Card";
 interface Metrics {
   sermons: number;
   draftsNeedingReview: number;
-  campaignsSent: number;
+  sendsSent: number;
 }
 
 function deriveMetrics(sermons: Sermon[]): Metrics {
@@ -19,7 +19,7 @@ function deriveMetrics(sermons: Sermon[]): Metrics {
     draftsNeedingReview: sermons.filter(
       (sermon) => sermon.aiDraftStatus === "draft_ready",
     ).length,
-    campaignsSent: sermons.filter(
+    sendsSent: sermons.filter(
       (sermon) => sermon.emailStatus === "sent",
     ).length,
   };
@@ -59,7 +59,7 @@ export function DashboardMetrics() {
       <div className="grid gap-4 md:grid-cols-3">
         <MetricCard label="Sermons" value="—" />
         <MetricCard label="Drafts needing review" value="—" />
-        <MetricCard label="Campaigns sent" value="—" />
+        <MetricCard label="Sends sent" value="—" />
         <p className="text-sm text-ink-soft md:col-span-3">
           Couldn&apos;t load metrics. Refresh the page to try again.
         </p>
@@ -70,7 +70,7 @@ export function DashboardMetrics() {
   if (!metrics) {
     return (
       <div className="grid gap-4 md:grid-cols-3">
-        {["Sermons", "Drafts needing review", "Campaigns sent"].map(
+        {["Sermons", "Drafts needing review", "Sends sent"].map(
           (label) => (
             <Card key={label}>
               <p className="text-sm text-ink-soft">{label}</p>
@@ -89,7 +89,7 @@ export function DashboardMetrics() {
         label="Drafts needing review"
         value={metrics.draftsNeedingReview}
       />
-      <MetricCard label="Campaigns sent" value={metrics.campaignsSent} />
+      <MetricCard label="Sends sent" value={metrics.sendsSent} />
     </div>
   );
 }

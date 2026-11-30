@@ -126,23 +126,27 @@ Status: complete (2026-08-15).
 
 ## Phase 9 — Recipients and Groups
 
-Status: groups complete (2026-08-12); email campaigns pending.
+Status: groups complete (2026-08-12); follow-up sends are now the delivery path.
 
 - groups + group_members tables (migration 0007)
 - /groups CRUD + membership endpoints; MemberRead carries groupIds
 - groups list/create/detail pages; member form group multi-select
-- campaign creation/listing + recipient resolution (migration 0008), sermon-linked email drafts, one-shot scheduling (migration 0011), and edit/delete/bulk-delete implemented; email sending remains pending
+- legacy recipient tables remain only in migration history; current delivery uses one-time follow-up sends
 
-## Phase 10 — Email Sending
+## Phase 10 — Follow-up sends
 
-Status: test-email slice implemented (2026-08-14); campaign delivery remains pending.
+Status: implemented 2026-11-29.
 
 - test email from a sermon draft, before or after approval, via Resend (`RESEND_API_KEY` + `EMAIL_FROM`, or configured in-app at `/app/settings` → `app_settings` table, migration 0013; env takes precedence); test emails use a server-owned, section-aware HTML template (paragraphs, takeaways, reflection questions), are branded with the organization name, and inline raster logo when available
 - choose a directory member or enter a manual address
 - recipient validation and clear provider/configuration errors
-- approved draft required for campaign sends
-- recipient validation for campaign sends
-- send status and error handling for campaign delivery
+- approved draft required before a send can be created (409 otherwise)
+- send once to the configured church Google Group address, or once per deduplicated pasted email address
+- send now or schedule one future date/time; no recurring schedules
+- snapshot approved subject/body and re-check approval plus exact text before scheduled delivery
+- atomic dispatcher claim prevents duplicate delivery; one failed recipient does not stop the rest
+- send history at `/app/sends` records audience, recipient count, timing, status, errors, and cancellation for scheduled rows
+- church group address is editable in Settings and defaults to `TESTCHURCH123@googlegroups.com`
 
 ## Phase 11 — Deployment
 
@@ -158,7 +162,7 @@ Later:
 - billing/subscriptions
 - analytics
 - richer branding
-- campaign history
+- richer send history and delivery analytics
 
 ## Phase 13 — Ask the Archive (RAG)
 

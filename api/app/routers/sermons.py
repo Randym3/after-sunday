@@ -263,7 +263,7 @@ def send_sermon_test_email(
     """Send the current sermon draft to one test recipient.
 
     Test sends intentionally do not require approval: they let staff inspect
-    the exact draft before deciding whether to approve it for a campaign.
+    the exact draft before deciding whether to approve it for a follow-up send.
     """
     sermon = _get_sermon_or_404(db, sermon_id)
     subject = (sermon.follow_up_subject or "").strip()

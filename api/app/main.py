@@ -7,8 +7,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from app.config import get_settings
-from app.routers import archive, campaigns, groups, members, sermons, settings, youtube
-from app.models import campaign  # noqa: F401 ensures metadata sees campaign tables
+from app.routers import archive, groups, members, sermons, sends, settings, youtube
+from app.models import follow_up_send  # noqa: F401 ensures metadata sees send tables
 from app.models import group  # noqa: F401 ensures metadata sees group tables
 from app.models import member  # noqa: F401 ensures metadata sees member tables
 from app.models import sermon  # noqa: F401 ensures metadata sees sermon tables
@@ -17,24 +17,33 @@ from app.models import transcription_job  # noqa: F401 ensures metadata sees job
 
 # Keep model imports above the router imports used by Alembic/runtime metadata.
 from app.services.transcription import build_provider, run_transcription_worker
+from app.services.sends import run_sends_scheduler
 
 _transcription_task: asyncio.Task | None = None
+_sends_task: asyncio.Task | None = None
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Start the background transcription worker when the server boots."""
-    global _transcription_task
+    global _transcription_task, _sends_task
     provider = build_provider()
     _transcription_task = asyncio.create_task(
         run_transcription_worker(provider, poll_interval=2.0)
     )
+    _sends_task = asyncio.create_task(run_sends_scheduler(poll_interval=30.0))
     yield
     # Shutdown: cancel the worker and let it finish cleanly.
     if _transcription_task is not None:
         _transcription_task.cancel()
         try:
             await _transcription_task
+        except asyncio.CancelledError:
+            pass
+    if _sends_task is not None:
+        _sends_task.cancel()
+        try:
+            await _sends_task
         except asyncio.CancelledError:
             pass
 
@@ -53,7 +62,7 @@ app.include_router(sermons.router)
 app.include_router(archive.router)
 app.include_router(members.router)
 app.include_router(groups.router)
-app.include_router(campaigns.router)
+app.include_router(sends.router)
 app.include_router(settings.router)
 app.include_router(youtube.router)
 

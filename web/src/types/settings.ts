@@ -5,12 +5,14 @@ export interface EmailSettings {
   resendConfigured: boolean;
   resendKeyMasked: string | null;
   source: EmailSettingsSource;
+  churchGroupEmail: string;
 }
 
 export interface EmailSettingsUpdate {
   resendApiKey?: string;
   emailFrom?: string;
   clearResendKey?: boolean;
+  churchGroupEmail?: string;
 }
 
 export interface BrandingSettings {

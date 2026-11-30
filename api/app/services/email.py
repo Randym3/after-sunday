@@ -186,11 +186,13 @@ def _render_body_blocks(body: str) -> str:
     return "".join(blocks)
 
 
-def render_test_email_html(
+def render_email_html(
     body: str,
     organization_name: str | None,
     subject: str | None = None,
     logo_data_uri: str | None = None,
+    *,
+    is_test: bool = False,
 ) -> str:
     """Render a branded, table-safe email without trusting AI-generated HTML."""
     org = escape(organization_name or "After Sunday")
@@ -200,6 +202,11 @@ def render_test_email_html(
         'style="display:block;max-width:220px;max-height:90px;margin:0 auto 18px;" />'
         if logo_data_uri
         else f'<div style="font-size:28px;font-weight:700;letter-spacing:-.5px;color:#2f2a25;margin-bottom:18px;">{org}</div>'
+    )
+    footer = (
+        f"This is a test email from {org}.<br>Generated with care by After Sunday."
+        if is_test
+        else "Generated with care by After Sunday."
     )
     return (
         '<!doctype html><html><body style="margin:0;padding:0;background:#f3f0e9;">'
@@ -219,9 +226,25 @@ def render_test_email_html(
         f"{_render_body_blocks(body)}"
         '<div style="margin-top:34px;padding-top:18px;border-top:1px solid #e5dfd5;'
         'color:#766d61;font-size:12px;line-height:1.6;text-align:center;">'
-        f'This is a test email from {org}.<br>Generated with care by After Sunday.'
+        f'{footer}'
         '</div></td></tr></table>'
         '</td></tr></table></body></html>'
+    )
+
+
+def render_test_email_html(
+    body: str,
+    organization_name: str | None,
+    subject: str | None = None,
+    logo_data_uri: str | None = None,
+) -> str:
+    """Render the existing test-email variant without changing its contract."""
+    return render_email_html(
+        body,
+        organization_name,
+        subject,
+        logo_data_uri,
+        is_test=True,
     )
 
 
@@ -252,6 +275,42 @@ def send_test_email(
             "to": [to],
             "subject": f"[Test] {subject}",
             "html": render_test_email_html(
+                body,
+                organization_name,
+                subject,
+                logo_data_uri,
+            ),
+        }
+    )
+
+
+def send_follow_up_email(
+    *,
+    to: str,
+    subject: str,
+    body: str,
+    api_key: str,
+    from_email: str,
+    organization_name: str | None = None,
+    logo_data_uri: str | None = None,
+) -> None:
+    """Send one approved follow-up email without test-only copy."""
+    if not api_key or not from_email:
+        raise RuntimeError(
+            "Email sending is not configured. Add a Resend API key and "
+            "sender address in Settings, or set RESEND_API_KEY and "
+            "EMAIL_FROM in api/.env."
+        )
+
+    import resend
+
+    resend.api_key = api_key
+    resend.Emails.send(
+        {
+            "from": from_email,
+            "to": [to],
+            "subject": subject,
+            "html": render_email_html(
                 body,
                 organization_name,
                 subject,

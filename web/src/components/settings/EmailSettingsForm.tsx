@@ -17,6 +17,7 @@ export function EmailSettingsForm() {
   const [settings, setSettings] = useState<EmailSettings | null>(null);
   const [loadError, setLoadError] = useState("");
   const [emailFrom, setEmailFrom] = useState("");
+  const [churchGroupEmail, setChurchGroupEmail] = useState("");
   const [resendApiKey, setResendApiKey] = useState("");
   const [clearKey, setClearKey] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -28,6 +29,7 @@ export function EmailSettingsForm() {
         if (cancelled) return;
         setSettings(data);
         setEmailFrom(data.emailFrom ?? "");
+        setChurchGroupEmail(data.churchGroupEmail);
       })
       .catch((error: unknown) => {
         if (cancelled) return;
@@ -44,17 +46,17 @@ export function EmailSettingsForm() {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (settings?.source === "env") return;
-
     setSaving(true);
     try {
       const updated = await updateEmailSettings({
         emailFrom: emailFrom.trim(),
+        churchGroupEmail: churchGroupEmail.trim(),
         resendApiKey: clearKey ? undefined : resendApiKey.trim() || undefined,
         clearResendKey: clearKey,
       });
       setSettings(updated);
       setEmailFrom(updated.emailFrom ?? "");
+      setChurchGroupEmail(updated.churchGroupEmail);
       setResendApiKey("");
       setClearKey(false);
       toast("Email settings saved.", "success");
@@ -96,10 +98,9 @@ export function EmailSettingsForm() {
           <>
             {isEnvPinned ? (
               <div className="mt-6 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm leading-6 text-blue-800">
-                Email settings are currently pinned by environment variables
-                (RESEND_API_KEY / EMAIL_FROM in api/.env) and can’t be edited
-                here. Remove them from the environment to manage settings in
-                the app.
+                Sender settings are currently pinned by environment variables
+                (RESEND_API_KEY / EMAIL_FROM in api/.env). The church group
+                address can still be edited here.
               </div>
             ) : null}
 
@@ -120,6 +121,28 @@ export function EmailSettingsForm() {
             </div>
 
             <form onSubmit={handleSubmit} className="mt-6 space-y-5">
+              <div>
+                <label
+                  htmlFor="churchGroupEmail"
+                  className="block text-sm font-semibold text-ink"
+                >
+                  Church group email
+                </label>
+                <input
+                  id="churchGroupEmail"
+                  type="email"
+                  value={churchGroupEmail}
+                  onChange={(event) => setChurchGroupEmail(event.target.value)}
+                  className={inputClass}
+                  placeholder="TESTCHURCH123@googlegroups.com"
+                  disabled={saving}
+                  required
+                />
+                <p className="mt-2 text-xs leading-5 text-ink-soft">
+                  Follow-up sends go once to this address; Google Groups distributes the message.
+                </p>
+              </div>
+
               <div>
                 <label
                   htmlFor="emailFrom"
@@ -185,7 +208,7 @@ export function EmailSettingsForm() {
               </div>
 
               <div className="flex items-center gap-3">
-                <Button type="submit" disabled={isEnvPinned || saving}>
+                <Button type="submit" disabled={saving}>
                   {saving ? "Saving…" : "Save settings"}
                 </Button>
               </div>

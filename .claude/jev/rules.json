@@ -19,8 +19,8 @@
       "id": "no-unapproved-send",
       "kind": "jev",
       "paths": ["api/app/**/*.py", "web/src/**/*.ts", "web/src/**/*.tsx"],
-      "trigger": "send|campaign|schedul|deliver|approv|follow_?up|followUp|draft|resend|recipient",
-      "rule": "AI-generated follow-up content reaches members or groups only after church staff explicitly approve it (ai_draft_status 'approved'). Code must not send, schedule or queue delivery to recipients for a draft that is not approved, and must not set a draft to approved automatically without a staff action. Sending a single test email to an address a staff member typed in is allowed before approval."
+      "trigger": "send|dispatch|schedul|deliver|approv|follow_?up|followUp|draft|resend|recipient",
+      "rule": "AI-generated follow-up content reaches the church Google Group or an email list only after church staff explicitly approve it (ai_draft_status 'approved'). Code must not send, schedule or queue a follow-up send for a draft that is not approved, must not send a scheduled send whose draft changed after scheduling, and must not set a draft to approved automatically without a staff action. Sending a single test email to an address a staff member typed in is allowed before approval."
     },
     {
       "id": "edit-clears-approval",
@@ -51,9 +51,14 @@
   ],
   "coverage": [
     {
-      "id": "campaign-requires-approval",
-      "rule": "A campaign (delivery to members or a group) cannot be created or scheduled from a follow-up draft that is not approved.",
-      "keywords": ["campaign", "approv", "draft", "409", "schedul"]
+      "id": "send-requires-approval",
+      "rule": "A follow-up send (to the church group or an email list, now or scheduled) cannot be created from a follow-up draft that is not approved.",
+      "keywords": ["send", "approv", "draft", "409", "schedul"]
+    },
+    {
+      "id": "scheduled-send-rechecks-draft",
+      "rule": "A scheduled follow-up send is not delivered, and is marked failed, if the sermon's draft was edited or un-approved after it was scheduled.",
+      "keywords": ["schedul", "dispatch", "changed", "send", "failed"]
     },
     {
       "id": "edit-invalidates-approval",

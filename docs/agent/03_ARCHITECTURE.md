@@ -50,12 +50,14 @@ Should eventually own:
 - transcript persistence
 - AI generation
 - approval state
-- recipient/group/campaign logic
+- recipient/group/send logic
 - email send orchestration
 
 ### PostgreSQL
 
 Store structured application data. Do not store raw MP3/MP4 binaries.
+
+Follow-up delivery is stored in `follow_up_sends`. Each row snapshots the approved sermon subject/body and recipient addresses. The FastAPI lifespan starts a 30-second scheduler that atomically claims due scheduled rows, re-checks the approval and snapshot, sends one email per recipient, and records sent, partial, failed, or canceled status.
 
 ### Object Storage
 

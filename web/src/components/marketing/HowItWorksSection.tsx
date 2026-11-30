@@ -52,7 +52,7 @@ export function HowItWorksSection() {
                 <span className="hidden text-center font-mono text-[#5e9df8] md:block">→</span>
                 <WorkflowCard label="REVIEW" command="/approve" detail="edit + test email" />
                 <span className="hidden text-center font-mono text-[#5e9df8] md:block">→</span>
-                <WorkflowCard label="SEND" command="/campaign" detail="group + schedule" active />
+                <WorkflowCard label="SEND" command="/sends" detail="group + schedule" active />
               </div>
               <div className="mt-5 rounded-lg border border-[#2d6cf0] bg-[#183373] px-4 py-3 font-mono text-[10px] text-[#dce8ff]">
                 <span className="mr-5 text-[#74a9ff]">NEXT</span> another sermon, same calm loop

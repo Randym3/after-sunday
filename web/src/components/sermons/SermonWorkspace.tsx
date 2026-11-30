@@ -18,6 +18,7 @@ import { EmailPreview } from "@/components/sermons/EmailPreview";
 import { FollowUpEditor } from "@/components/sermons/FollowUpEditor";
 import { PromptPanel } from "@/components/sermons/PromptPanel";
 import { TestEmailModal } from "@/components/sermons/TestEmailModal";
+import { FollowUpSendSection } from "@/components/sermons/FollowUpSendSection";
 import type { TestEmailRecipient } from "@/components/sermons/TestEmailModal";
 import { SermonForm } from "@/components/sermons/SermonForm";
 import { Badge } from "@/components/ui/Badge";
@@ -1050,6 +1051,10 @@ export function SermonWorkspace({
               organizationName={organizationName}
             />
           </div>
+
+          {sermon.aiDraftStatus === "approved" ? (
+            <FollowUpSendSection sermonId={sermonId} />
+          ) : null}
         </div>
       </div>
       <TestEmailModal
