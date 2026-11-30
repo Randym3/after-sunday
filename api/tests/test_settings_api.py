@@ -33,6 +33,26 @@ def test_branding_defaults(client):
     }
 
 
+def test_email_settings_include_default_church_group(client):
+    response = client.get("/settings/email")
+
+    assert response.status_code == 200
+    assert response.json()["churchGroupEmail"] == "TESTCHURCH123@googlegroups.com"
+
+
+def test_church_group_email_can_be_updated_and_must_be_valid(client):
+    updated = client.put(
+        "/settings/email", json={"churchGroupEmail": "hello@example.com"}
+    )
+    assert updated.status_code == 200
+    assert updated.json()["churchGroupEmail"] == "hello@example.com"
+
+    invalid = client.put(
+        "/settings/email", json={"churchGroupEmail": "not-an-email"}
+    )
+    assert invalid.status_code == 422
+
+
 def test_update_organization_name_persists(client):
     response = client.put(
         "/settings/branding", json={"organizationName": "Grace Church"}

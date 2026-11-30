@@ -25,9 +25,12 @@ from app.services.email import (
     mask_api_key,
     resolve_email_config,
 )
+from app.services.settings_store import DB_CHURCH_GROUP_EMAIL, get_setting, set_setting
 from app.storage import get_storage
 
 router = APIRouter(prefix="/settings", tags=["settings"])
+
+DEFAULT_CHURCH_GROUP_EMAIL = "TESTCHURCH123@googlegroups.com"
 
 
 @router.get("/email", response_model=EmailSettingsRead)
@@ -41,6 +44,8 @@ def get_email_settings(
         resend_configured=api_key is not None,
         resend_key_masked=mask_api_key(api_key) if api_key else None,
         source=source,
+        church_group_email=get_setting(db, DB_CHURCH_GROUP_EMAIL)
+        or DEFAULT_CHURCH_GROUP_EMAIL,
     )
 
 
@@ -56,12 +61,17 @@ def update_email_settings(
         email_from=payload.email_from,
         clear_resend_key=payload.clear_resend_key,
     )
+    if payload.church_group_email is not None:
+        set_setting(db, DB_CHURCH_GROUP_EMAIL, payload.church_group_email)
+        db.commit()
     api_key, email_from, source = resolve_email_config(db)
     return EmailSettingsRead(
         email_from=email_from,
         resend_configured=api_key is not None,
         resend_key_masked=mask_api_key(api_key) if api_key else None,
         source=source,
+        church_group_email=get_setting(db, DB_CHURCH_GROUP_EMAIL)
+        or DEFAULT_CHURCH_GROUP_EMAIL,
     )
 
 

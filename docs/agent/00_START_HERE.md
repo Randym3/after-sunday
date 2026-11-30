@@ -51,7 +51,7 @@ The user already has a transcript and pastes it directly. The transcript is requ
 
 The frontend prototype demonstrates much of the core workflow using local browser state and `sessionStorage`.
 
-There is **no real sermon persistence, media storage, transcription API, AI generation API, recipient system, or email sending yet**.
+Sermon persistence, media storage, transcription, AI generation, and one-time follow-up sending are now implemented in the backend. Cloud object storage and production-scale provider operations remain future work.
 
 That is intentional.
 

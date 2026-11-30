@@ -25,8 +25,8 @@ export const appNavigationItems: NavigationItem[] = [
     href: "/app/groups",
   },
   {
-    label: "Campaigns",
-    href: "/app/email-campaigns",
+    label: "Sends",
+    href: "/app/sends",
   },
   {
     label: "Settings",

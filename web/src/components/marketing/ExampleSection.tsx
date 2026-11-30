@@ -1,6 +1,6 @@
 export function ExampleSection() {
   return (
-    <section id="campaigns" className="marketing-grid border-b border-[#d9e0e7] py-24 sm:py-32">
+    <section id="sends" className="marketing-grid border-b border-[#d9e0e7] py-24 sm:py-32">
       <div className="mx-auto grid max-w-[1180px] gap-12 px-5 sm:px-8 lg:grid-cols-[0.78fr_1.22fr] lg:items-center lg:gap-20">
         <div>
           <div className="marketing-kicker"><span className="marketing-kicker-line" aria-hidden="true" />The output</div>

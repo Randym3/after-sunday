@@ -25,7 +25,7 @@ export interface LandingFeature {
 export const marketingNavItems: MarketingNavItem[] = [
   { label: "Workflow", href: "#workflow" },
   { label: "Sermons", href: "#sermons" },
-  { label: "Campaigns", href: "#campaigns" },
+  { label: "Sends", href: "#sends" },
   { label: "FAQ", href: "#faq" },
 ];
 
@@ -83,7 +83,7 @@ export const landingFeatures: LandingFeature[] = [
   },
   {
     number: "04",
-    title: "Campaigns without the machinery",
+    title: "Sends without the machinery",
     description:
       "Choose a group or specific members, see the recipient count, and schedule one thoughtful follow-up.",
   },

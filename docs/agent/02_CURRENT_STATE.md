@@ -44,11 +44,11 @@ Pages that exist:
 /app/ask
 ```
 
-The following routes are referenced in the sidebar (`web/src/lib/constants/navigation.ts`) but are **empty directories with no page.tsx** — visiting them 404s:
+The following protected routes are available in the current frontend:
 
 ```txt
-/app/email-campaigns
 /app/settings
+/app/sends
 ```
 
 The protected layout (`web/src/app/(protected)/app/layout.tsx`) checks Supabase claims via `supabase.auth.getClaims()` and redirects unauthenticated users to `/login`.
@@ -197,6 +197,10 @@ PATCH  /sermons/{id}            -> partial update (incl. source_type)
 PATCH  /sermons/{id}/transcript -> save transcript edits
 POST   /sermons/{id}/follow-up/generate -> generate and persist a follow-up draft
 POST   /sermons/{id}/test-email -> send a draft test email to one recipient
+POST   /sends                 -> send an approved follow-up now or schedule it
+GET    /sends                 -> list sends newest first, including sermon title
+GET    /sends/{id}            -> get one send
+POST   /sends/{id}/cancel     -> cancel a scheduled send
 DELETE /sermons/{id}            -> delete sermon (+ removes media from storage)
 POST   /sermons/{id}/upload/init     -> storage key + chunk size (idempotent per file)
 POST   /sermons/{id}/upload/chunk    -> write one chunk at byte offset
@@ -221,15 +225,17 @@ POST   /archive/ask            -> answer draft + citations from the sermon archi
 ```
 
 - **Postgres**: local Docker container (`api/docker-compose.yml`, `postgres:16-alpine`) mapped to host port **5433** because a native Postgres 17 (EDB, launchd) already occupies 5432 on this machine. Named volume `after_sunday_pgdata`.
-- **Migrations**: Alembic (`api/alembic/versions/`): sermon/member/media/transcription/group migrations, campaign migrations `0008`–`0011`, `0012_add_sermon_ai_metadata` (follow-up provider/model), and `0016_create_sermon_chunks` (pgvector archive index + `sermons.transcript_embedded_at`/`transcript_embedded_model` dirty tracking). The `0015` revision adds `sermons.youtube_title`.
+- **Migrations**: Alembic (`api/alembic/versions/`): sermon/member/media/transcription/group migrations, legacy recipient migrations `0008`–`0011`, `0012_add_sermon_ai_metadata` (follow-up provider/model), `0016_create_sermon_chunks` (pgvector archive index + `sermons.transcript_embedded_at`/`transcript_embedded_model` dirty tracking), and `0017_create_follow_up_sends` (one-time follow-up delivery). The `0015` revision adds `sermons.youtube_title`.
 - **Archive index ("Ask the archive")**: `sermon_chunks` table (composite PK `sermon_id`+`chunk_index`, pgvector `vector(1536)` embedding, HNSW + GIN indexes, cascade delete). `api/app/services/embeddings.py` (OpenAI-compatible + deterministic mock providers), `api/app/services/sermon_index.py` (chunker with exact char offsets, idempotent `index_sermon`, dirty detection, hybrid retrieval = pgvector cosine + Postgres full-text merged by reciprocal rank fusion), `api/app/services/archive_qa.py` (grounded answer drafts citing `[n]` excerpts, invalid citations filtered). Hooking is automatic via `api/app/services/archive_hooks.py`: worker completion, both transcript PATCH endpoints, and create-with-transcript (re-)embed inline; failures never break the caller and the `api/scripts/embed_sermon_archive.py` sweep (`--dry-run/--limit/--force/--sermon-id`) converges the rest. The local database image is `pgvector/pgvector:pg16` so the `vector` extension is available.
 - **Members** now carry `groupIds` (`MemberRead.group_ids` → camelCase `groupIds`), synced on create/update via `_sync_member_groups`; groups carry `memberCount`.
 - **Media storage**: `api/app/storage.py` defines a `StorageBackend` interface with a `LocalDiskBackend` writing to `api/storage/` (gitignored). Chunk requests are content-type-relaxed (dragged-in files often report `application/octet-stream`); init is idempotent so retries reuse the storage key. Production swaps in S3/R2/Supabase Storage behind the same interface.
 - **Auth**: every request requires `Authorization: Bearer <supabase access token>`; FastAPI resolves the user via Supabase's `GET /auth/v1/user` (no new dependency). **No ownership scoping** — any authenticated user can read/edit/delete any sermon or member (a deliberate dev decision after the ownership-wall removal; revisit with multi-tenancy).
-- **Models/schemas**: `api/app/models/{sermon,member}.py` (SQLAlchemy), `api/app/schemas/{sermon,member}.py` (Pydantic with camelCase aliases via `api/app/schemas/aliases.py` so the API speaks the frontend `Sermon`/`Member` types).
-- **Frontend client**: `web/src/lib/api/client.ts` (fetch wrapper attaching the bearer token, refreshing expired sessions; skips the JSON content-type for FormData so multipart works), `web/src/lib/api/{sermons,members,uploads}.ts` (typed functions; `uploads.ts` drives the chunked upload with byte-level progress via XHR). `NEXT_PUBLIC_API_URL=http://localhost:8000` is already set.
-- **Config**: `api/.env` (gitignored) holds database/auth settings plus `LLM_*` generation settings, `EMBEDDING_*` archive-index settings (empty `EMBEDDING_API_KEY` = mock provider, dev only), and optional `RESEND_API_KEY` / `EMAIL_FROM` test-email delivery settings; `api/.env.example` documents them. Email delivery can also be configured in the app at `/app/settings` (stored in the `app_settings` table, migration 0013, API-key masked in responses); environment values take precedence over the in-app settings. Sensitive setting values (the Resend key) are encrypted at rest with AES-256-GCM (`api/app/services/crypto.py`) using the `SECRET_KEY` env var; without `SECRET_KEY` values fall back to plaintext (dev only), and pre-encryption plaintext rows still read fine. `STORAGE_ROOT` (default `storage`, relative to `api/`) sets where the local-disk backend keeps uploaded files.
-- **Settings page** (`/app/settings`): Organization card (name + logo; logo uploads via the storage backend, served at `/media/organization_logo` in dev, shown in the sidebar and used as the test-email header brand), Email delivery card (Resend key + sender, masked), and a read-only Storage card (`GET /settings/storage` → backend `local_disk`, absolute location, `/media` base URL).
+- **Models/schemas**: `api/app/models/{sermon,member,follow_up_send}.py` (SQLAlchemy), `api/app/schemas/{sermon,member,send}.py` (Pydantic with camelCase aliases via `api/app/schemas/aliases.py` so the API speaks the frontend domain types).
+- **Frontend client**: `web/src/lib/api/client.ts` (fetch wrapper attaching the bearer token, refreshing expired sessions; skips the JSON content-type for FormData so multipart works), `web/src/lib/api/{sermons,members,uploads,sends}.ts` (typed functions; `uploads.ts` drives the chunked upload with byte-level progress via XHR). `NEXT_PUBLIC_API_URL=http://localhost:8000` is already set.
+- **Config**: `api/.env` (gitignored) holds database/auth settings plus `LLM_*` generation settings, `EMBEDDING_*` archive-index settings (empty `EMBEDDING_API_KEY` = mock provider, dev only), and optional `RESEND_API_KEY` / `EMAIL_FROM` delivery settings; `api/.env.example` documents them. Email delivery can also be configured in the app at `/app/settings` (stored in the `app_settings` table, migration 0013, API-key masked in responses); environment values take precedence over the in-app settings. The church group address is stored in the same settings store and defaults to `TESTCHURCH123@googlegroups.com`. Sensitive setting values (the Resend key) are encrypted at rest with AES-256-GCM (`api/app/services/crypto.py`) using the `SECRET_KEY` env var; without `SECRET_KEY` values fall back to plaintext (dev only), and pre-encryption plaintext rows still read fine. `STORAGE_ROOT` (default `storage`, relative to `api/`) sets where the local-disk backend keeps uploaded files.
+- **Settings page** (`/app/settings`): Organization card (name + logo; logo uploads via the storage backend, served at `/media/organization_logo` in dev, shown in the sidebar and used as the email header brand), Email delivery card (church group address, Resend key + sender, masked), and a read-only Storage card (`GET /settings/storage` → backend `local_disk`, absolute location, `/media` base URL).
+
+- **Follow-up sends**: `follow_up_sends` stores the approved subject/body snapshot, audience, recipient JSON, schedule, status, sent time, error, and failed recipients. `api/app/services/sends.py` atomically claims scheduled rows before sending, isolates recipient failures, and runs a 30-second due-send loop from the FastAPI lifespan. Scheduled sends fail without delivery if the sermon is no longer approved or its draft text differs from the snapshot.
 
 `api/requirements.txt` pre-installs alembic, SQLAlchemy, psycopg, openai, and resend. `api/app.save` is a stray draft file.
 
@@ -251,10 +257,9 @@ Deployment is not set up yet, and no hosting provider has been chosen.
 - transcription provider (upload completes with `transcript_status: queued`; nothing transcribes yet)
 - real archive embeddings (`EMBEDDING_API_KEY` unset → deterministic mock vectors; the sweep, hooks, and `/archive/ask` all work but answers are only as good as mock retrieval allows)
 - YouTube OAuth/channel integration / caption import
-- production email delivery for campaigns (test-email delivery is real when Resend is configured)
-- campaign approval/send orchestration and delivery tracking
-- groups (deferred; members are built, groups are not needed for MVP)
-- campaign / sermon follow-up persistence and sending
+- production email delivery requires Resend configuration (test and approved follow-up delivery are implemented)
+- groups are implemented for staff directory management; group-based follow-up delivery uses the configured Google Group address
+- cloud-scale email provider operations and retry policy
 - analytics
 - multi-tenant church/workspace implementation (ownership exists per-user; `church_id` column is a nullable placeholder)
 

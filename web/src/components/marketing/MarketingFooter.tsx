@@ -3,7 +3,7 @@ import Link from "next/link";
 const footerLinks = [
   { label: "Dashboard", href: "/app/dashboard" },
   { label: "Sermons", href: "/app/sermons" },
-  { label: "Campaigns", href: "/app/email-campaigns" },
+  { label: "Sends", href: "/app/sends" },
 ];
 
 export function MarketingFooter() {

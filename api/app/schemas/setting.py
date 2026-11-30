@@ -1,4 +1,6 @@
-from pydantic import BaseModel, ConfigDict, Field
+import re
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.schemas.aliases import to_camel
 
@@ -10,6 +12,7 @@ class EmailSettingsRead(BaseModel):
     resend_configured: bool
     resend_key_masked: str | None
     source: str  # "env" | "db" | "unset"
+    church_group_email: str
 
 
 class EmailSettingsUpdate(BaseModel):
@@ -21,6 +24,17 @@ class EmailSettingsUpdate(BaseModel):
     # Always sent by the form as the full desired value (empty clears it).
     email_from: str | None = Field(default=None, max_length=320)
     clear_resend_key: bool = False
+    church_group_email: str | None = Field(default=None, max_length=320)
+
+    @field_validator("church_group_email")
+    @classmethod
+    def validate_church_group_email(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", value):
+            raise ValueError("Enter a valid church group email address.")
+        return value
 
 
 class BrandingRead(BaseModel):
