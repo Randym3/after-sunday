@@ -11,6 +11,7 @@ Usage:
     python -m scripts.embed_sermon_archive --limit 20   # first 20 only
     python -m scripts.embed_sermon_archive --force      # re-embed everything
     python -m scripts.embed_sermon_archive --sermon-id <uuid>
+    python -m scripts.embed_sermon_archive --pause 20   # free-tier pacing
 
 Set EMBEDDING_API_KEY in api/.env for real embeddings
 (text-embedding-3-small, ~$0.02 per 1M tokens). Without a key the mock
@@ -59,6 +60,14 @@ def _parse_args() -> argparse.Namespace:
         default=None,
         help="embed a single sermon",
     )
+    parser.add_argument(
+        "--pause",
+        type=float,
+        default=0.25,
+        help="seconds to wait between sermons (raise it for free-tier rate limits, e.g. 20)",
+    )
+    parser.add_argument("--retries", type=int, default=0, help="retries per failed sermon")
+    parser.add_argument("--retry-wait", type=float, default=65.0, help="seconds to wait before a retry")
     return parser.parse_args()
 
 
@@ -109,6 +118,13 @@ def main() -> int:
             date = sermon.preached_at or sermon.created_at.date()
             try:
                 status = asyncio.run(index_sermon(db, sermon, force=args.force))
+                for _ in range(args.retries):
+                    if status != "failed":
+                        break
+                    # Usually a per-minute rate limit: wait it out, then retry.
+                    print(f"    waiting {args.retry_wait:.0f}s before retrying…")
+                    time.sleep(args.retry_wait)
+                    status = asyncio.run(index_sermon(db, sermon, force=args.force))
             except Exception as exc:
                 print(f"[{i}/{len(to_process)}] failed: {date} — {sermon.title}: {exc}")
                 failed += 1
@@ -118,7 +134,7 @@ def main() -> int:
                 print(f"[{i}/{len(to_process)}] indexed: {date} — {sermon.title}")
             else:
                 print(f"[{i}/{len(to_process)}] {status}: {date} — {sermon.title}")
-            time.sleep(0.25)  # stay well under provider rate limits
+            time.sleep(args.pause)  # stay under provider rate limits
 
         print(
             f"\nDone: {indexed} indexed, {failed} failed, "

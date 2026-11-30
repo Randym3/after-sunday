@@ -16,7 +16,8 @@ def _fake_client(monkeypatch, vectors):
     """Install a fake AsyncOpenAI-compatible client returning `vectors`."""
 
     class FakeEmbeddings:
-        async def create(self, *, model, input):
+        async def create(self, *, model, input, dimensions):
+            assert dimensions == 1536  # always request the pgvector column size
             self.model = model
             self.input = list(input)
             return type(
@@ -119,6 +120,7 @@ def test_build_provider_uses_mock_without_key(monkeypatch):
 
 def test_build_provider_uses_openai_with_key(monkeypatch):
     monkeypatch.setenv("EMBEDDING_API_KEY", "sk-test")
+    monkeypatch.setenv("EMBEDDING_MODEL", "text-embedding-3-small")  # api/.env may pick another model
     get_settings.cache_clear()
     try:
         provider = build_embedding_provider()

@@ -53,7 +53,8 @@ class OpenAICompatibleEmbeddingProvider(EmbeddingProvider):
 
         client = _make_client(self._api_key, self._base_url)
         response = await client.embeddings.create(
-            model=self.model_name, input=texts
+            # Ask for the column's size: Gemini defaults to 3072, OpenAI 3-small to 1536.
+            model=self.model_name, input=texts, dimensions=EMBEDDING_DIMENSIONS
         )
         vectors = [item.embedding for item in response.data]
 
