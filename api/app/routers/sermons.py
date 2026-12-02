@@ -2,13 +2,14 @@ import uuid
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user_uuid
 from app.db import get_db
 from app.models.member import Member
 from app.models.sermon import Sermon
+from app.models.sermon_chunk import SermonChunk
 from app.models.transcription_job import TranscriptionJob
 from app.schemas.sermon import (
     BulkDeleteRequest,
@@ -131,7 +132,11 @@ def get_sermon(
     db: Session = Depends(get_db),
     _user: uuid.UUID = Depends(get_current_user_uuid),
 ):
-    return _get_sermon_or_404(db, sermon_id)
+    result = SermonRead.model_validate(_get_sermon_or_404(db, sermon_id))
+    result.archive_passages = db.scalar(
+        select(func.count()).where(SermonChunk.sermon_id == sermon_id)
+    )
+    return result
 
 
 @router.patch("/{sermon_id}", response_model=SermonRead)

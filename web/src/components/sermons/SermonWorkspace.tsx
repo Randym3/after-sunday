@@ -61,6 +61,7 @@ const fallbackSermon: Sermon = {
 
   transcript: null,
   transcriptStatus: "processing",
+  archiveIndexed: false,
 
   followUpSubject: null,
   followUpBody: null,
@@ -110,6 +111,29 @@ const transcriptStatusConfig: Record<
     variant: "danger",
   },
 };
+
+function archiveBadge(sermon: Sermon) {
+  if (!sermon.archiveIndexed) {
+    return sermon.transcriptStatus === "ready" ? (
+      <Badge variant="neutral">Not indexed yet</Badge>
+    ) : null;
+  }
+  const parts = ["Indexed"];
+  if (sermon.transcriptEmbeddedAt) {
+    parts.push(
+      new Date(sermon.transcriptEmbeddedAt).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      })
+    );
+  }
+  if (sermon.archivePassages != null) {
+    parts.push(
+      `${sermon.archivePassages} ${sermon.archivePassages === 1 ? "passage" : "passages"}`
+    );
+  }
+  return <Badge variant="success">{parts.join(" · ")}</Badge>;
+}
 
 function buildMockFollowUp(sermon: Sermon) {
   const preacher = sermon.preacher || "Your pastor";
@@ -709,9 +733,12 @@ export function SermonWorkspace({
       <PageHeader
         title={sermon.title}
         action={
-          <Badge variant={status.variant}>
-            {status.label}
-          </Badge>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Badge variant={status.variant}>
+              {status.label}
+            </Badge>
+            {archiveBadge(sermon)}
+          </div>
         }
       />
 

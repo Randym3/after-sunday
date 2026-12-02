@@ -98,6 +98,18 @@ const COLUMNS: DataTableColumn<Sermon>[] = [
       transcriptBadge(sermon.transcriptStatus, sermon.transcriptError),
   },
   {
+    key: "archiveIndexed",
+    label: "Archive",
+    render: (sermon) =>
+      sermon.archiveIndexed ? (
+        <Badge variant="success">Indexed</Badge>
+      ) : sermon.transcriptStatus === "ready" ? (
+        <Badge variant="neutral">Not indexed</Badge>
+      ) : (
+        "—"
+      ),
+  },
+  {
     key: "aiDraftStatus",
     label: "Draft",
     render: (sermon) => draftBadge(sermon.aiDraftStatus),
@@ -118,6 +130,15 @@ const FILTER_COLUMNS: FilterColumn[] = [
       { value: "queued", label: "Queued" },
       { value: "failed", label: "Failed" },
       { value: "not_started", label: "None" },
+    ],
+  },
+  {
+    key: "archiveIndexed",
+    label: "Archive",
+    type: "status",
+    values: [
+      { value: "true", label: "Indexed" },
+      { value: "false", label: "Not indexed" },
     ],
   },
   {
