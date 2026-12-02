@@ -1,15 +1,38 @@
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.auth import get_current_user_uuid
 from app.config import get_settings
 from app.db import get_db
-from app.schemas.archive import ArchiveAskRequest, ArchiveAskResponse
+from app.models.sermon import Sermon
+from app.schemas.archive import (
+    ArchiveAskRequest,
+    ArchiveAskResponse,
+    ArchiveStatusRead,
+)
 from app.services.archive_qa import ask_archive
 
 router = APIRouter(prefix="/archive", tags=["archive"])
+
+
+@router.get("/status", response_model=ArchiveStatusRead)
+def status(
+    db: Session = Depends(get_db),
+    _user: uuid.UUID = Depends(get_current_user_uuid),
+):
+    """How many sermons with a ready transcript are searchable right now."""
+    # Same set the backfill script indexes.
+    indexable = select(func.count(Sermon.id)).where(
+        Sermon.transcript_status == "ready", Sermon.transcript.is_not(None)
+    )
+    indexed = indexable.where(
+        Sermon.transcript_embedded_at.is_not(None),
+        Sermon.transcript_embedded_model == get_settings().embedding_model,
+    )
+    return ArchiveStatusRead(indexed=db.scalar(indexed), total=db.scalar(indexable))
 
 
 @router.post("/ask", response_model=ArchiveAskResponse)

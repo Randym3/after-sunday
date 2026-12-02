@@ -36,6 +36,9 @@ export interface Sermon {
   transcript?: string | null;
   transcriptStatus: TranscriptionStatus;
   transcriptError?: string | null;
+  archiveIndexed: boolean;
+  transcriptEmbeddedAt?: string | null;
+  archivePassages?: number | null;
   followUpSubject?: string | null;
   followUpBody?: string | null;
 

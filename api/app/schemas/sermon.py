@@ -2,9 +2,18 @@ import uuid
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    computed_field,
+    field_validator,
+    model_validator,
+)
 
+from app.config import get_settings
 from app.schemas.aliases import to_camel
+from app.services.sermon_index import is_index_stale
 
 SermonSourceType = Literal["upload", "youtube", "transcript"]
 TranscriptionStatus = Literal[
@@ -121,3 +130,11 @@ class SermonRead(BaseModel):
     email_status: str
     created_at: datetime
     updated_at: datetime
+    # Only filled by GET /sermons/{id}; counting chunks per row would slow the list.
+    archive_passages: int | None = None
+
+    @computed_field
+    @property
+    def archive_indexed(self) -> bool:
+        """Searchable in Ask the archive with the current embedding model."""
+        return not is_index_stale(self, get_settings().embedding_model)

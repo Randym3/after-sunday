@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { askArchive } from "@/lib/api/archive";
+import { askArchive, getArchiveStatus } from "@/lib/api/archive";
 import { ApiError } from "@/lib/api/client";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
@@ -12,6 +12,7 @@ import type {
   ArchiveChatMessage,
   ArchiveCitation,
   ArchiveHistoryTurn,
+  ArchiveStatus,
 } from "@/types/archive";
 
 const EXAMPLE_QUESTIONS = [
@@ -199,6 +200,12 @@ export function AskArchive() {
   const threadRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { toast } = useToast();
+  const [status, setStatus] = useState<ArchiveStatus | null>(null);
+
+  useEffect(() => {
+    // Informational only: if this fails the page still works, so stay quiet.
+    getArchiveStatus().then(setStatus, () => {});
+  }, []);
 
   useEffect(() => {
     const thread = threadRef.current;
@@ -266,6 +273,13 @@ export function AskArchive() {
 
   return (
     <div className="space-y-6">
+      {status && status.total > 0 ? (
+        <p className="text-sm text-ink-soft">
+          {status.indexed >= status.total
+            ? `All ${status.total} sermons are searchable.`
+            : `${status.indexed} of ${status.total} sermons are searchable so far. Answers may miss sermons that aren't indexed yet.`}
+        </p>
+      ) : null}
       <div
         ref={threadRef}
         role="log"

@@ -5,6 +5,11 @@ export interface ArchiveHistoryTurn {
   content: string;
 }
 
+export interface ArchiveStatus {
+  indexed: number;
+  total: number;
+}
+
 export interface ArchiveCitation {
   sermonId: string;
   chunkIndex: number;

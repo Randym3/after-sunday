@@ -1,5 +1,13 @@
 import { apiFetch } from "@/lib/api/client";
-import type { ArchiveHistoryTurn, AskResponse } from "@/types/archive";
+import type {
+  ArchiveHistoryTurn,
+  ArchiveStatus,
+  AskResponse,
+} from "@/types/archive";
+
+export function getArchiveStatus(): Promise<ArchiveStatus> {
+  return apiFetch<ArchiveStatus>("/archive/status");
+}
 
 export function askArchive(
   question: string,

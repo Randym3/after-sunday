@@ -48,6 +48,13 @@ class ArchiveCitationRead(BaseModel):
     score: float
 
 
+class ArchiveStatusRead(BaseModel):
+    model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
+
+    indexed: int
+    total: int
+
+
 class ArchiveAskResponse(BaseModel):
     model_config = ConfigDict(
         from_attributes=True, alias_generator=to_camel, populate_by_name=True
