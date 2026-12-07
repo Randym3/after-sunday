@@ -1,6 +1,7 @@
 import { apiFetch } from "@/lib/api/client";
 import type {
   AiDraftStatus,
+  ContentType,
   CreateSermonInput,
   EmailStatus,
   Sermon,
@@ -21,6 +22,10 @@ export function listSermons(): Promise<Sermon[]> {
   return apiFetch<Sermon[]>("/sermons");
 }
 
+export function listTopics(): Promise<string[]> {
+  return apiFetch<string[]>("/sermons/topics");
+}
+
 export function getSermon(sermonId: string): Promise<Sermon> {
   return apiFetch<Sermon>(`/sermons/${sermonId}`);
 }
@@ -39,6 +44,8 @@ export interface SermonUpdate {
   followUpBody?: string | null;
   aiDraftStatus?: AiDraftStatus | null;
   emailStatus?: EmailStatus | null;
+  contentType?: ContentType | null;
+  topics?: string[];
 }
 
 export function updateSermon(

@@ -16,6 +16,8 @@ export type AiDraftStatus =
 
 export type EmailStatus = "not_started" | "draft" | "ready" | "sent";
 
+export type ContentType = "sermon" | "discussion" | "other";
+
 export interface Sermon {
   id: string;
   createdAt: string;
@@ -39,6 +41,9 @@ export interface Sermon {
   archiveIndexed: boolean;
   transcriptEmbeddedAt?: string | null;
   archivePassages?: number | null;
+  contentType?: ContentType | null;
+  topics?: string[] | null;
+  contentAnalyzedAt?: string | null;
   followUpSubject?: string | null;
   followUpBody?: string | null;
 

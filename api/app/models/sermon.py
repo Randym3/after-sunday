@@ -1,7 +1,7 @@
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import BigInteger, DateTime, Date, Index, String, Text, Uuid, func
+from sqlalchemy import JSON, BigInteger, DateTime, Date, Index, String, Text, Uuid, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
@@ -71,6 +71,15 @@ class Sermon(Base):
     )
     transcript_embedded_model: Mapped[str | None] = mapped_column(
         String(200), nullable=True
+    )
+
+    # AI-suggested, staff-editable classification (app/services/sermon_analysis.py).
+    # content_type: "sermon" | "discussion" | "other"; None = not classified yet.
+    content_type: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    topics: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    # Dirty stamp like transcript_embedded_at: cleared when the transcript changes.
+    content_analyzed_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
     )
 
     follow_up_subject: Mapped[str | None] = mapped_column(
