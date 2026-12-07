@@ -30,6 +30,11 @@ class Settings(BaseSettings):
     embedding_base_url: str = "https://api.openai.com/v1"
     embedding_api_key: str = ""
     embedding_model: str = "text-embedding-3-small"
+    # Sermon type + topic tagging (app/services/sermon_analysis.py). When
+    # analysis_api_key is empty it falls back to the chat LLM (llm_*).
+    analysis_base_url: str = "https://api.openai.com/v1"
+    analysis_api_key: str = ""
+    analysis_model: str = "gpt-5-nano"
     # Resend is used for test sends in the first email-delivery slice.
     resend_api_key: str = ""
     email_from: str = ""

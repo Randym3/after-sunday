@@ -21,6 +21,7 @@ import { TestEmailModal } from "@/components/sermons/TestEmailModal";
 import { FollowUpSendSection } from "@/components/sermons/FollowUpSendSection";
 import type { TestEmailRecipient } from "@/components/sermons/TestEmailModal";
 import { SermonForm } from "@/components/sermons/SermonForm";
+import { SermonClassification } from "@/components/sermons/SermonClassification";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
@@ -682,9 +683,13 @@ export function SermonWorkspace({
 
   const status = transcriptStatusConfig[sermon.transcriptStatus];
 
+  // Panels, devotionals etc. don't get follow-ups (the API refuses them too).
+  const followUpsBlocked =
+    sermon.contentType === "discussion" || sermon.contentType === "other";
   const canGenerateFollowUp =
     sermon.transcriptStatus === "ready" &&
-    Boolean(sermon.transcript?.trim());
+    Boolean(sermon.transcript?.trim()) &&
+    !followUpsBlocked;
 
   if (isPersistedSermon && persistedLoadState === "loading") {
     return (
@@ -880,6 +885,19 @@ export function SermonWorkspace({
             }}
           />
 
+          {isPersistedSermon ? (
+            <SermonClassification
+              sermon={sermon}
+              onSaved={(server) =>
+                commitSermon({
+                  ...sermon,
+                  contentType: server.contentType,
+                  topics: server.topics,
+                })
+              }
+            />
+          ) : null}
+
           {detailsMessage ? (
             <p className="text-sm font-medium text-mint">
               {detailsMessage}
@@ -1054,6 +1072,18 @@ export function SermonWorkspace({
             ) : null}
           </Card>
 
+          {followUpsBlocked ? (
+            <Card>
+              <p className="text-sm leading-6 text-ink-soft">
+                Follow-ups are only for sermons. This recording is marked{" "}
+                <span className="font-semibold text-ink">
+                  {sermon.contentType === "discussion" ? "Discussion" : "Other"}
+                </span>
+                . If it is a sermon, change its type on the Sermon Details tab.
+              </p>
+            </Card>
+          ) : null}
+
           {/* Follow-up editor + email preview */}
           <div className="grid gap-6 xl:grid-cols-2">
             <FollowUpEditor
@@ -1061,6 +1091,9 @@ export function SermonWorkspace({
               body={sermon.followUpBody ?? ""}
               status={sermon.aiDraftStatus}
               canGenerate={canGenerateFollowUp}
+              blockedReason={
+                followUpsBlocked ? "Follow-ups are only for sermons." : undefined
+              }
               message={followUpMessage}
               error={followUpError}
               onGenerate={generateFollowUp}

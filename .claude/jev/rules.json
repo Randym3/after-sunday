@@ -71,6 +71,11 @@
       "keywords": ["generate", "follow_up", "follow-up", "transcript", "ready", "409"]
     },
     {
+      "id": "follow-up-only-for-sermons",
+      "rule": "Follow-up generation is refused for recordings classified as a discussion or other; sermons and unclassified recordings are allowed.",
+      "keywords": ["generate", "follow_up", "content_type", "discussion", "other", "409"]
+    },
+    {
       "id": "test-email-before-approval",
       "rule": "A single test email can be sent from an unapproved draft to an address a staff member entered.",
       "keywords": ["test_email", "test-email", "draft", "send"]

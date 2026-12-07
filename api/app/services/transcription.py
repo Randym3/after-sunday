@@ -398,6 +398,10 @@ async def _process_transcription_job(
                 f"sweep will retry ({type(exc).__name__})"
             )
 
+        from app.services.archive_hooks import analyze_sermon as analyze_hook
+
+        await analyze_hook(db, sermon)
+
     except Exception as exc:
         import traceback
 

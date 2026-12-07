@@ -1,8 +1,14 @@
 "use client";
 
 import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
 
-import { bulkDeleteSermons, deleteSermon, listSermons } from "@/lib/api/sermons";
+import {
+  bulkDeleteSermons,
+  deleteSermon,
+  listSermons,
+  listTopics,
+} from "@/lib/api/sermons";
 import type { Sermon } from "@/types/sermon";
 
 import { Badge } from "@/components/ui/Badge";
@@ -51,6 +57,43 @@ function transcriptBadge(status: string, transcriptError?: string | null) {
   return <Badge variant="neutral">None</Badge>;
 }
 
+const TYPE_LABELS: Record<string, string> = {
+  sermon: "Sermon",
+  discussion: "Discussion",
+  other: "Other",
+};
+
+function typeBadge(contentType?: string | null) {
+  if (!contentType) return "\u2014";
+  return (
+    <Badge variant={contentType === "sermon" ? "success" : "neutral"}>
+      {TYPE_LABELS[contentType] ?? contentType}
+    </Badge>
+  );
+}
+
+function topicChips(topics?: string[] | null) {
+  if (!topics?.length) return "\u2014";
+  const shown = topics.slice(0, 3);
+  return (
+    <div className="flex max-w-56 flex-wrap gap-1" title={topics.join(", ")}>
+      {shown.map((topic) => (
+        <span
+          key={topic}
+          className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
+        >
+          {topic}
+        </span>
+      ))}
+      {topics.length > shown.length ? (
+        <span className="px-1 py-0.5 text-xs text-ink-soft">
+          +{topics.length - shown.length}
+        </span>
+      ) : null}
+    </div>
+  );
+}
+
 function draftBadge(status: string) {
   if (status === "approved") return <Badge variant="success">Approved</Badge>;
   if (status === "draft_ready") return <Badge variant="warning">Needs review</Badge>;
@@ -70,6 +113,11 @@ const COLUMNS: DataTableColumn<Sermon>[] = [
         {sermon.title || "Untitled"}
       </Link>
     ),
+  },
+  {
+    key: "contentType",
+    label: "Type",
+    render: (sermon) => typeBadge(sermon.contentType),
   },
   {
     key: "preacher",
@@ -98,6 +146,11 @@ const COLUMNS: DataTableColumn<Sermon>[] = [
       transcriptBadge(sermon.transcriptStatus, sermon.transcriptError),
   },
   {
+    key: "topics",
+    label: "Topics",
+    render: (sermon) => topicChips(sermon.topics),
+  },
+  {
     key: "archiveIndexed",
     label: "Archive",
     render: (sermon) =>
@@ -118,6 +171,16 @@ const COLUMNS: DataTableColumn<Sermon>[] = [
 
 const FILTER_COLUMNS: FilterColumn[] = [
   { key: "title", label: "Title", type: "entity" },
+  {
+    key: "contentType",
+    label: "Type",
+    type: "status",
+    values: [
+      { value: "sermon", label: "Sermon" },
+      { value: "discussion", label: "Discussion" },
+      { value: "other", label: "Other" },
+    ],
+  },
   { key: "preacher", label: "Preacher", type: "entity" },
   { key: "scriptureReference", label: "Scripture", type: "entity" },
   {
@@ -155,10 +218,30 @@ const FILTER_COLUMNS: FilterColumn[] = [
 ];
 
 export function SermonList() {
+  const [topics, setTopics] = useState<string[]>([]);
+
+  useEffect(() => {
+    listTopics().then(setTopics, () => {});
+  }, []);
+
+  // Topic names never contain one another, so the table's substring match is exact.
+  const filterColumns = useMemo((): FilterColumn[] => {
+    if (topics.length === 0) return FILTER_COLUMNS;
+    return [
+      ...FILTER_COLUMNS,
+      {
+        key: "topics",
+        label: "Topic",
+        type: "status",
+        values: topics.map((topic) => ({ value: topic, label: topic })),
+      },
+    ];
+  }, [topics]);
+
   return (
     <DataTable
       columns={COLUMNS}
-      filterColumns={FILTER_COLUMNS}
+      filterColumns={filterColumns}
       fetchRows={listSermons}
       getRowId={(sermon) => sermon.id}
       // Sort by insertion time so newly synced YouTube sermons appear first,

@@ -12,6 +12,8 @@ interface FollowUpEditorProps {
   body: string;
   status: AiDraftStatus;
   canGenerate: boolean;
+  /** Shown instead of the transcript hint when generation is blocked for another reason. */
+  blockedReason?: string;
   message?: string;
   error?: string;
   onGenerate: () => void | Promise<void>;
@@ -115,6 +117,7 @@ export function FollowUpEditor({
   body,
   status,
   canGenerate,
+  blockedReason,
   message,
   error,
   onGenerate,
@@ -177,8 +180,8 @@ export function FollowUpEditor({
             </p>
           ) : !canGenerate ? (
             <p className="mt-3 text-xs text-ink-soft">
-              A reviewed transcript is required before generating a
-              draft.
+              {blockedReason ??
+                "A reviewed transcript is required before generating a draft."}
             </p>
           ) : (
             <p className="mt-3 text-xs text-ink-soft">

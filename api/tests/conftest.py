@@ -34,3 +34,15 @@ def db_session():
     finally:
         session.close()
         engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def _mock_sermon_analysis(monkeypatch):
+    """Transcript hooks tag sermons; never let tests call a real LLM for it."""
+    from app.services import sermon_analysis
+
+    monkeypatch.setattr(
+        sermon_analysis,
+        "build_analysis_provider",
+        lambda model=None: sermon_analysis.MockAnalysisProvider(),
+    )

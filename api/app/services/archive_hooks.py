@@ -20,6 +20,18 @@ async def index_sermon(db: Session, sermon: Sermon):
     await _index(db, sermon, provider=build_embedding_provider())
 
 
+async def analyze_sermon(db: Session, sermon: Sermon) -> None:
+    """Best-effort type + topic tagging; a failure leaves it for the backfill."""
+    from app.services.sermon_analysis import analyze_sermon as _analyze
+    from app.services.sermon_analysis import build_analysis_provider
+
+    try:
+        await _analyze(db, sermon, build_analysis_provider())
+    except Exception as exc:
+        db.rollback()
+        print(f"[analysis] Tagging failed for {sermon.id}: backfill will retry ({type(exc).__name__})")
+
+
 def index_sermon_inline(db: Session, sermon: Sermon) -> None:
     """Best-effort inline indexing from sync endpoints.
 
@@ -31,8 +43,10 @@ def index_sermon_inline(db: Session, sermon: Sermon) -> None:
     """
     sermon.transcript_embedded_at = None
     sermon.transcript_embedded_model = None
+    sermon.content_analyzed_at = None
     db.commit()
     try:
         asyncio.run(index_sermon(db, sermon))
     except Exception as exc:
         print(f"[archive] Inline indexing failed for {sermon.id}: sweep will retry ({type(exc).__name__})")
+    asyncio.run(analyze_sermon(db, sermon))

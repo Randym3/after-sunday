@@ -14,6 +14,7 @@ from pydantic import (
 from app.config import get_settings
 from app.schemas.aliases import to_camel
 from app.services.sermon_index import is_index_stale
+from app.services.sermon_topics import TOPICS
 
 SermonSourceType = Literal["upload", "youtube", "transcript"]
 TranscriptionStatus = Literal[
@@ -21,6 +22,7 @@ TranscriptionStatus = Literal[
 ]
 AiDraftStatus = Literal["not_started", "generating", "draft_ready", "approved"]
 EmailStatus = Literal["not_started", "draft", "ready", "sent"]
+ContentType = Literal["sermon", "discussion", "other"]
 
 
 class SermonCreate(BaseModel):
@@ -60,12 +62,24 @@ class SermonUpdate(BaseModel):
     follow_up_body: str | None = None
     ai_draft_status: AiDraftStatus | None = None
     email_status: EmailStatus | None = None
+    content_type: ContentType | None = None
+    topics: list[str] | None = Field(default=None, max_length=8)
 
     @field_validator("preached_at", mode="before")
     @classmethod
     def empty_date_to_none(cls, value):
         # The edit form sends "" for an empty date field.
         return value if value not in ("", None) else None
+
+    @field_validator("topics")
+    @classmethod
+    def known_topics_only(cls, value):
+        if value is None:
+            return value
+        unknown = [t for t in value if t not in TOPICS]
+        if unknown:
+            raise ValueError(f"Unknown topic(s): {', '.join(unknown)}")
+        return list(dict.fromkeys(value))
 
 
 class BulkDeleteRequest(BaseModel):
@@ -122,6 +136,9 @@ class SermonRead(BaseModel):
     transcript_error: str | None
     transcript_embedded_at: datetime | None
     transcript_embedded_model: str | None
+    content_type: str | None
+    topics: list[str] | None
+    content_analyzed_at: datetime | None
     follow_up_subject: str | None
     follow_up_body: str | None
     ai_draft_status: str

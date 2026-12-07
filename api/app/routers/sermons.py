@@ -21,6 +21,7 @@ from app.schemas.sermon import (
 )
 from app.services.archive_hooks import index_sermon_inline
 from app.services.branding import get_logo_data_uri, get_organization_name
+from app.services.sermon_topics import TOPICS
 from app.services.email import resolve_email_config, send_test_email
 from app.services.follow_up import (
     build_follow_up_prompt,
@@ -126,6 +127,12 @@ def list_sermons(
     ).all()
 
 
+@router.get("/topics", response_model=list[str])
+def list_topics(_user: uuid.UUID = Depends(get_current_user_uuid)):
+    """The fixed topic vocabulary staff and the AI choose from."""
+    return list(TOPICS)
+
+
 @router.get("/{sermon_id}", response_model=SermonRead)
 def get_sermon(
     sermon_id: uuid.UUID,
@@ -199,6 +206,12 @@ async def generate_follow_up(
         raise HTTPException(
             status_code=409,
             detail="A reviewed transcript is required before generating a follow-up draft.",
+        )
+    # Unclassified (None) is allowed so nothing breaks before tagging runs.
+    if sermon.content_type in ("discussion", "other"):
+        raise HTTPException(
+            status_code=409,
+            detail="Follow-ups are only for sermons. Change the type to Sermon if this is one.",
         )
 
     provider = build_follow_up_provider()
