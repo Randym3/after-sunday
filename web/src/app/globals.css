@@ -198,7 +198,7 @@ select.bg-white:focus {
   }
 }
 
-/* Modal fade in/out (shared Modal primitive, see docs/agent/05_IMPLEMENTATION_STANDARDS.md). */
+/* Modal fade in/out, used by the shared Modal primitive. */
 @keyframes modal-backdrop-fade-in {
   from {
     opacity: 0;
@@ -259,4 +259,61 @@ select:disabled,
 input:disabled,
 label:has(input:disabled) {
   cursor: not-allowed;
+}
+
+/* Streaming answers: placeholder shimmer, writing caret, and a soft entrance. */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-line {
+  border-radius: 9999px;
+  background: linear-gradient(90deg, #eceef3 25%, #f6f7fa 50%, #eceef3 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+.writing-caret::after {
+  content: "";
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: text-bottom;
+  background: var(--color-primary);
+  animation: caret-blink 1s steps(1) infinite;
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise-in {
+  animation: rise-in 200ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-line,
+  .writing-caret::after,
+  .rise-in {
+    animation: none;
+  }
 }

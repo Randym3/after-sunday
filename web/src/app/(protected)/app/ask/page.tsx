@@ -6,7 +6,7 @@ export default function AskPage() {
     <>
       <PageHeader
         title="Ask the archive"
-        description="Search every sermon your church has recorded and get a draft answer with citations — always reviewed by staff before use."
+        description="Search every sermon your church has recorded. Answers are drafts with sources for staff to check."
       />
       <AskArchive />
     </>
