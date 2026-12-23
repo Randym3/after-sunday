@@ -1,16 +1,16 @@
 import { ArchivePreview } from "@/components/marketing/ArchivePreview";
-import { Headline, Section } from "@/components/marketing/ui";
+import { Eyebrow, Headline, Section } from "@/components/marketing/ui";
 
 export function AskSection() {
   return (
     <Section id="ask" tone="deep">
       <div className="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:items-center lg:gap-16">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-moss">Ask the Archive</p>
+          <Eyebrow>Ask the Archive</Eyebrow>
           <Headline
             plain="What has our church"
             emphasis="already taught?"
-            className="mt-4 text-4xl sm:text-6xl"
+            className="mt-3.5 text-[clamp(34px,4.1vw,58px)]"
           />
           <p className="mt-6 max-w-md text-base leading-7 text-stone">
             Small group leaders and staff can ask a question and get an answer

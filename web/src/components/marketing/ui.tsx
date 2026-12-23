@@ -15,7 +15,7 @@ export function Headline({
 }) {
   return (
     <Tag
-      className={`font-serif font-normal leading-[0.98] tracking-[-0.035em] text-bark ${className}`}
+      className={`font-serif font-normal leading-[1.12] tracking-[-0.045em] text-bark ${className}`}
     >
       {plain}
       {emphasis ? (
@@ -29,13 +29,13 @@ export function Headline({
 }
 
 const buttonBase =
-  "inline-flex items-center justify-center gap-2 rounded-lg px-5 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
+  "inline-flex items-center justify-center gap-2 rounded-[7px] px-5 py-3 text-sm font-semibold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest";
 
 export function PrimaryLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
     <Link
       href={href}
-      className={`${buttonBase} bg-forest text-white shadow-[0_8px_20px_-10px_rgb(34_54_42/70%)] hover:bg-forest-deep`}
+      className={`${buttonBase} bg-forest text-white hover:bg-forest-deep`}
     >
       {children}
     </Link>
@@ -46,7 +46,7 @@ export function SecondaryLink({ href, children }: { href: string; children: Reac
   return (
     <Link
       href={href}
-      className={`${buttonBase} border border-line bg-white/80 text-bark hover:border-forest/40 hover:bg-white`}
+      className={`${buttonBase} border border-[#bdb5a5] bg-transparent text-bark hover:bg-[#eee6d9]`}
     >
       {children}
     </Link>
@@ -55,9 +55,21 @@ export function SecondaryLink({ href, children }: { href: string; children: Reac
 
 export function CrossMark({ className = "" }: { className?: string }) {
   return (
-    <svg viewBox="0 0 16 24" className={className} aria-hidden="true">
-      <path d="M8 1v22M2.5 7.5h11" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+    <svg viewBox="0 0 26 34" className={className} aria-hidden="true">
+      <path
+        d="M13 2v28M4 11h18M7 32h12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+      />
     </svg>
+  );
+}
+
+export function Eyebrow({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="text-[11px] font-bold uppercase tracking-[0.19em] text-brass">{children}</p>
   );
 }
 
@@ -72,13 +84,13 @@ export function Section({
 }) {
   const background = {
     cream: "bg-cream",
-    sage: "bg-gradient-to-br from-sage to-[#f1f2e8]",
-    deep: "bg-gradient-to-b from-cream-deep to-cream",
+    sage: "bg-sage",
+    deep: "bg-[#f3ede1]",
   }[tone];
 
   return (
     <section id={id} className={`scroll-mt-20 border-t border-line ${background}`}>
-      <div className="mx-auto max-w-[1160px] px-5 py-20 sm:px-8 sm:py-28">{children}</div>
+      <div className="mx-auto max-w-[1240px] px-5 py-14 sm:px-8 sm:py-[70px] lg:px-12 lg:py-[100px]">{children}</div>
     </section>
   );
 }

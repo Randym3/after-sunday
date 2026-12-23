@@ -1,4 +1,4 @@
-import { Headline, PrimaryLink, SecondaryLink, Section } from "@/components/marketing/ui";
+import { Eyebrow, Headline, PrimaryLink, SecondaryLink, Section } from "@/components/marketing/ui";
 
 const setup = [
   { step: "Add your church", detail: "Your church's name and logo go on every email." },
@@ -12,7 +12,8 @@ export function LeadersSection() {
     <Section id="leaders">
       <div className="grid gap-12 lg:grid-cols-[1fr_1fr] lg:items-center lg:gap-16">
         <div>
-          <Headline plain="Make it your church's." emphasis="No new system to learn." className="text-4xl sm:text-6xl" />
+          <Eyebrow>For church leaders</Eyebrow>
+          <Headline plain="Make it your church's." emphasis="No new system to learn." className="mt-3.5 text-[clamp(34px,4.1vw,58px)]" />
           <p className="mt-6 max-w-lg text-base leading-7 text-stone">
             Members don&apos;t need an account. They get a warm email from your
             church. Staff do the rest from one simple dashboard.
@@ -25,7 +26,7 @@ export function LeadersSection() {
           </div>
         </div>
 
-        <div className="rounded-2xl border border-line bg-gradient-to-br from-white to-cream-deep p-6 sm:p-8">
+        <div className="rounded-xl border border-line bg-[#fffefa] p-6 sm:p-8">
           <h3 className="font-serif text-2xl tracking-[-0.02em]">Set up in an afternoon.</h3>
           <ol className="mt-5 divide-y divide-line">
             {setup.map((item, index) => (
