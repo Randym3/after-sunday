@@ -1,4 +1,4 @@
-import { Headline, Section } from "@/components/marketing/ui";
+import { Eyebrow, Headline, Section } from "@/components/marketing/ui";
 
 const features = [
   {
@@ -21,11 +21,12 @@ const features = [
 export function FeatureRows() {
   return (
     <Section>
-      <div className="grid gap-6 lg:grid-cols-[1fr_0.9fr] lg:items-end">
+      <Eyebrow>From the pulpit to the person</Eyebrow>
+      <div className="mt-3.5 grid gap-6 lg:grid-cols-[1fr_0.9fr] lg:items-end">
         <Headline
           plain="The Word doesn't stop"
           emphasis="at the church door."
-          className="text-4xl sm:text-6xl"
+          className="text-[clamp(34px,4.1vw,58px)]"
         />
         <p className="max-w-md text-base leading-7 text-stone">
           One sermon a week becomes a follow-up for your people and a library
@@ -41,7 +42,7 @@ export function FeatureRows() {
           >
             <h3 className="font-serif text-2xl tracking-[-0.02em]">{feature.title}</h3>
             <p className="text-sm leading-6 text-stone">{feature.body}</p>
-            <span className="w-fit rounded-lg border border-line bg-white px-3.5 py-2 text-xs font-semibold text-forest">
+            <span className="w-fit rounded-[5px] bg-[#e6eddf] px-2.5 py-1.5 text-[11px] font-medium text-moss">
               ✓ {feature.status}
             </span>
           </article>

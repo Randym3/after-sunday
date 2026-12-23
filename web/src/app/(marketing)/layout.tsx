@@ -1,13 +1,4 @@
 import type { Metadata } from "next";
-import { Inter, Newsreader } from "next/font/google";
-
-const newsreader = Newsreader({
-  variable: "--font-newsreader",
-  subsets: ["latin"],
-  style: ["normal", "italic"],
-});
-
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "After Sunday — Church life goes beyond Sunday",
@@ -17,9 +8,13 @@ export const metadata: Metadata = {
 
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className={`${newsreader.variable} ${inter.variable} flex-1 bg-cream font-body text-bark`}
-    >
+    <div className="flex-1 bg-cream font-body text-bark">
+      <a
+        href="#how-it-works"
+        className="absolute -top-20 left-2.5 z-50 bg-white p-2.5 text-forest-deep focus:top-2.5"
+      >
+        Skip to how it works
+      </a>
       {children}
     </div>
   );

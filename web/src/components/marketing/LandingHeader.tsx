@@ -9,34 +9,34 @@ const navItems = [
 
 export function LandingHeader() {
   return (
-    <header className="sticky top-0 z-40 border-b border-transparent bg-cream/80 backdrop-blur-md supports-[backdrop-filter]:bg-cream/65">
+    <div className="relative z-10">
       <nav
         aria-label="Main navigation"
-        className="mx-auto flex max-w-[1160px] items-center justify-between px-5 py-4 sm:px-8"
+        className="mx-auto flex h-[68px] max-w-[1240px] items-center justify-between px-5 sm:h-[85px] sm:px-8 lg:px-12"
       >
         <Link href="/" className="flex items-center gap-2.5 text-bark">
-          <CrossMark className="h-6 w-4 text-[#b0763f]" />
-          <span className="font-serif text-2xl tracking-[-0.04em]">After Sunday</span>
+          <CrossMark className="h-[31px] w-[25px] text-brass" />
+          <span className="font-serif text-[23px] tracking-[-1.5px] sm:text-[27px]">After Sunday</span>
         </Link>
 
-        <div className="flex items-center gap-7">
+        <div className="flex items-center gap-[27px]">
           {navItems.map((item) => (
             <a
               key={item.href}
               href={item.href}
-              className="hidden text-sm text-stone transition hover:text-bark md:inline"
+              className="hidden text-[13px] text-bark hover:underline md:inline"
             >
               {item.label}
             </a>
           ))}
           <Link
             href="/app/dashboard"
-            className="rounded-lg bg-forest px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-forest-deep"
+            className="rounded-[7px] bg-forest px-3 py-2 text-xs font-semibold sm:px-5 sm:py-3 sm:text-sm text-white transition hover:bg-forest-deep"
           >
             Open the app <span aria-hidden="true">↗</span>
           </Link>
         </div>
       </nav>
-    </header>
+    </div>
   );
 }
