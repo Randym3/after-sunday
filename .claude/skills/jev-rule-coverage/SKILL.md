@@ -42,7 +42,7 @@ Rules live in `.claude/jev/rules.json` under `coverage`. Each rule has:
 - `rule`: one plain sentence of behavior that a test could assert
 - `keywords`: lowercase substrings used to pre-select candidate tests
 
-Add a rule whenever `docs/agent/01_PRODUCT_SPEC.md` or `AGENTS.md` gains a non-negotiable behavior.
+Add a rule whenever `AGENTS.md` gains a non-negotiable behavior.
 
 ## Cost and privacy
 

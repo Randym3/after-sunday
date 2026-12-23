@@ -21,22 +21,22 @@ export interface ArchiveCitation {
   score: number;
 }
 
-export interface AskResponse {
-  answer: string;
-  citations: ArchiveCitation[];
-  retrieved: number;
-  aiProvider: string | null;
-  aiModel: string | null;
-}
+export type ArchiveStreamEvent =
+  | { type: "sources"; retrieved: number; sources: ArchiveCitation[] }
+  | { type: "delta"; text: string }
+  | { type: "done"; aiProvider: string | null; aiModel: string | null }
+  | { type: "error"; message: string };
+
+/** Where an assistant turn is in its life, so the UI never shows an impossible mix. */
+export type AnswerPhase = "searching" | "writing" | "done" | "error";
 
 export interface ArchiveAssistantMessage {
   role: "assistant";
+  phase: AnswerPhase;
   content: string;
-  citations: ArchiveCitation[];
-  retrieved: number;
-  aiProvider: string | null;
-  aiModel: string | null;
-  error?: boolean;
+  /** Retrieved excerpts; an inline [n] in the answer points at sources[n - 1]. */
+  sources: ArchiveCitation[];
+  errorMessage?: string;
 }
 
 export interface ArchiveUserMessage {
@@ -44,6 +44,4 @@ export interface ArchiveUserMessage {
   content: string;
 }
 
-export type ArchiveChatMessage =
-  | ArchiveUserMessage
-  | ArchiveAssistantMessage;
+export type ArchiveChatMessage = ArchiveUserMessage | ArchiveAssistantMessage;
