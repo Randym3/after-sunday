@@ -18,8 +18,7 @@ interface ModalProps {
 
 /**
  * Shared modal shell. Every modal in the app must use this (or wrap it) so
- * dialogs consistently fade in and out. See
- * docs/agent/05_IMPLEMENTATION_STANDARDS.md.
+ * dialogs consistently fade in and out.
  *
  * Fade direction follows the `open` prop (`.modal-backdrop-fade-*` and
  * `.modal-panel-fade-*` keyframes in globals.css); the only state is
