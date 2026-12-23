@@ -611,7 +611,7 @@ export function SermonForm({
 
     // In edit mode the file was already uploaded — skip the file check.
     if (!isEdit && values.sourceType === "upload" && !mediaFile) {
-      alert("Choose an audio or video recording to upload.");
+      toast("Choose an audio or video recording to upload.", "error");
       return false;
     }
 
@@ -619,7 +619,7 @@ export function SermonForm({
       values.sourceType === "youtube" &&
       !values.youtubeUrl?.trim()
     ) {
-      alert("Enter the YouTube URL for this sermon.");
+      toast("Enter the YouTube URL for this sermon.", "error");
       return false;
     }
 
@@ -627,7 +627,7 @@ export function SermonForm({
       values.sourceType === "transcript" &&
       !values.transcript?.trim()
     ) {
-      alert("Paste the sermon transcript.");
+      toast("Paste the sermon transcript.", "error");
       return false;
     }
 
@@ -655,25 +655,7 @@ export function SermonForm({
     try {
       setIsSubmitting(true);
 
-      if (onSubmit) {
-        await onSubmit(submissionValues, mediaFile);
-        return;
-      }
-
-      console.log("Create sermon payload", {
-        values: submissionValues,
-        mediaFile: mediaFile
-          ? {
-              name: mediaFile.name,
-              type: mediaFile.type,
-              size: mediaFile.size,
-            }
-          : null,
-      });
-
-      alert(
-        "Sermon source selected successfully. Backend upload and transcription come next."
-      );
+      await onSubmit?.(submissionValues, mediaFile);
     } finally {
       setIsSubmitting(false);
     }

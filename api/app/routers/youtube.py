@@ -68,6 +68,8 @@ class YoutubePreviewRead(BaseModel):
     description: str | None
     duration_seconds: int | None
     scripture_reference: str | None
+    # Set when this video is already a sermon, so the page can link to it instead of duplicating it.
+    existing_sermon_id: uuid.UUID | None = None
 
 
 class YoutubeTranscriptRead(BaseModel):
@@ -80,13 +82,18 @@ class YoutubeTranscriptRead(BaseModel):
 @router.post("/preview", response_model=YoutubePreviewRead)
 def preview_youtube_video(
     payload: YoutubePreviewRequest,
+    db: Session = Depends(get_db),
     _user: uuid.UUID = Depends(get_current_user_uuid),
 ):
     """Fetch public metadata for a YouTube URL (used to prefill the form)."""
-    if not parse_youtube_video_id(payload.url):
+    video_id = parse_youtube_video_id(payload.url)
+    if not video_id:
         raise HTTPException(
             status_code=422, detail="That doesn't look like a YouTube video URL."
         )
+    existing_id = db.scalar(
+        select(Sermon.id).where(Sermon.youtube_video_id == video_id).limit(1)
+    )
     try:
         meta = fetch_video_metadata(payload.url)
     except yt_dlp.utils.DownloadError as exc:
@@ -94,7 +101,7 @@ def preview_youtube_video(
             status_code=422,
             detail="Could not load that video — check the URL and try again.",
         ) from exc
-    return YoutubePreviewRead(**asdict(meta))
+    return YoutubePreviewRead(**asdict(meta), existing_sermon_id=existing_id)
 
 
 @router.get("/channel", response_model=YoutubeChannelRead)

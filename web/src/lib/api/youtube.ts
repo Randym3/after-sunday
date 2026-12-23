@@ -9,12 +9,18 @@ export interface YoutubePreview {
   description: string | null;
   durationSeconds: number | null;
   scriptureReference: string | null;
+  /** Set when this video is already a sermon in the archive. */
+  existingSermonId: string | null;
 }
 
-export function previewYoutubeVideo(url: string): Promise<YoutubePreview> {
+export function previewYoutubeVideo(
+  url: string,
+  signal?: AbortSignal,
+): Promise<YoutubePreview> {
   return apiFetch<YoutubePreview>("/youtube/preview", {
     method: "POST",
     body: JSON.stringify({ url }),
+    signal,
   });
 }
 
