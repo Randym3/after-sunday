@@ -46,7 +46,7 @@
         "web/src/components/marketing/MobileMarketingNav.tsx"
       ],
       "pattern": "fixed inset-0",
-      "message": "Build modals and overlays with web/src/components/ui/Modal.tsx instead of a raw `fixed inset-0` overlay (see docs/agent/05_IMPLEMENTATION_STANDARDS.md)."
+      "message": "Build modals and overlays with web/src/components/ui/Modal.tsx instead of a raw `fixed inset-0` overlay."
     }
   ],
   "coverage": [

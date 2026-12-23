@@ -1,5 +1,6 @@
-"""Tests for the archive Q&A service and POST /archive/ask endpoint."""
+"""Tests for the archive Q&A service and the streaming POST /archive/ask endpoint."""
 import asyncio
+import json
 import uuid
 
 import pytest
@@ -11,10 +12,8 @@ from app.main import app
 from app.models.sermon import Sermon
 from app.services import archive_qa
 from app.services.archive_qa import (
-    ArchiveAnswer,
     build_answer_prompt,
-    extract_citation_numbers,
-    parse_answer,
+    retrieval_query,
 )
 from app.services.sermon_index import SearchHit
 
@@ -34,8 +33,45 @@ def _hit(n: int, title: str = "The Calming of the Storm") -> SearchHit:
     )
 
 
+class ScriptedProvider:
+    """Streams pre-set replies; an Exception in the script is raised instead."""
+
+    provider_name = "fake"
+    model_name = "fake-model"
+
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.prompts: list[str] = []
+
+    async def stream(self, system, user):
+        self.prompts.append(user)
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        for word in reply.split(" "):
+            yield word if word == reply.split(" ")[-1] else word + " "
+
+
+def _collect(hits, provider, monkeypatch, question="fear?", history=None):
+    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: provider)
+
+    async def run():
+        return [
+            event
+            async for event in archive_qa.stream_answer(
+                question=question, hits=hits, history=history
+            )
+        ]
+
+    return asyncio.run(run())
+
+
+def _answer(events) -> str:
+    return "".join(e["text"] for e in events if e["type"] == "delta")
+
+
 # ---------------------------------------------------------------------------
-# Prompt building
+# Prompt + retrieval query
 # ---------------------------------------------------------------------------
 
 
@@ -52,7 +88,7 @@ def test_build_answer_prompt_numbers_excerpts():
     assert prompt["system"] == archive_qa.SYSTEM_PROMPT
 
 
-def test_build_answer_prompt_includes_conversation_history():
+def test_build_answer_prompt_includes_conversation_history_without_old_markers():
     prompt = build_answer_prompt(
         question="What about that teaching?",
         hits=[_hit(1)],
@@ -61,7 +97,6 @@ def test_build_answer_prompt_includes_conversation_history():
             {"role": "assistant", "content": "It encouraged trust [1]."},
         ],
     )
-    assert "Conversation so far:" in prompt["user"]
     assert "user: What did the sermon say about fear?" in prompt["user"]
     assert "assistant: It encouraged trust." in prompt["user"]
 
@@ -71,251 +106,117 @@ def test_system_prompt_forbids_invention_and_requires_citations():
     assert "never invent" in archive_qa.SYSTEM_PROMPT
 
 
-# ---------------------------------------------------------------------------
-# Answer parsing + citation filtering
-# ---------------------------------------------------------------------------
-
-
-def test_parse_answer_plain_json():
-    assert parse_answer('{"answer": "Hello [1]."}') == "Hello [1]."
-
-
-def test_parse_answer_tolerates_fences():
-    assert parse_answer('```json\n{"answer": "Hi"}\n```') == "Hi"
-
-
-def test_parse_answer_tolerates_raw_newlines_in_string():
-    assert parse_answer('{"answer": "Fear is real.\nGod is near [1]."}') == "Fear is real.\nGod is near [1]."
-
-
-def test_parse_answer_tolerates_unescaped_quotes():
-    raw = '{"answer": "Paul said "do not fear" in Acts [2]."}'
-    assert parse_answer(raw) == 'Paul said "do not fear" in Acts [2].'
-
-
-def test_parse_answer_rejects_garbage():
-    with pytest.raises(RuntimeError):
-        parse_answer("not json at all")
-
-
-def test_extract_citation_numbers_filters_invalid():
-    text = "The storm [1] calmed [2]. Later [99] and [abc] appear."
-    assert extract_citation_numbers(text, valid={1, 2, 3}) == [1, 2]
-
-
-def test_extract_citation_numbers_dedupes_ordered():
-    text = "See [2] then [1] then [2] again."
-    assert extract_citation_numbers(text, valid={1, 2}) == [2, 1]
+def test_retrieval_query_adds_the_previous_question_for_follow_ups():
+    history = [
+        {"role": "user", "content": "What did we hear about fear?"},
+        {"role": "assistant", "content": "Trust God [1]."},
+    ]
+    assert retrieval_query("And prayer?", history) == "What did we hear about fear?\nAnd prayer?"
+    assert retrieval_query("fear?", None) == "fear?"
 
 
 # ---------------------------------------------------------------------------
-# ask_archive (provider mocked)
+# Retrieval
 # ---------------------------------------------------------------------------
 
 
-def test_ask_archive_short_circuits_on_zero_hits(db_session, monkeypatch):
-    asked = False
+def test_retrieve_hits_caps_each_sermon_at_two_excerpts(db_session, monkeypatch):
+    repeated = [_hit(i) for i in range(1, 6)]
+    shared_id = uuid.uuid4()
+    for hit in repeated:
+        hit.sermon_id = shared_id
+    others = [_hit(i) for i in range(6, 9)]
 
-    class SpyProvider:
-        provider_name = "mock"
-        model_name = "mock"
+    async def fake_search(db, **kwargs):
+        return repeated + others
 
-        async def complete(self, system, user):
-            nonlocal asked
-            asked = True
-            return '{"answer": "should not be called"}'
+    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
+    hits = asyncio.run(archive_qa.retrieve_hits(db_session, question="fear?"))
+    assert [h.content for h in hits] == [
+        "Excerpt 1 about the storm.",
+        "Excerpt 2 about the storm.",
+        "Excerpt 6 about the storm.",
+        "Excerpt 7 about the storm.",
+        "Excerpt 8 about the storm.",
+    ]
 
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: SpyProvider())
-    monkeypatch.setattr(
-        archive_qa,
-        "search_archive",
-        lambda db, **kw: _async_return([]),
+
+def test_retrieve_hits_makes_no_llm_call_for_follow_ups(db_session, monkeypatch):
+    queries: list[str] = []
+
+    async def fake_search(db, **kwargs):
+        queries.append(kwargs["query"])
+        return [_hit(1)]
+
+    def no_provider():
+        raise AssertionError("retrieval must not call the chat model")
+
+    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
+    monkeypatch.setattr(archive_qa, "build_answer_provider", no_provider)
+    asyncio.run(
+        archive_qa.retrieve_hits(
+            db_session,
+            question="And prayer?",
+            history=[{"role": "user", "content": "fear?"}],
+        )
     )
-
-    answer = asyncio.run(archive_qa.ask_archive(db_session, question="anything"))
-    assert asked is False
-    assert answer.answer == archive_qa.NO_HITS_ANSWER
-    assert answer.citations == []
-    assert answer.retrieved == 0
+    assert queries == ["fear?\nAnd prayer?"]
 
 
-def test_ask_archive_filters_citations_and_attaches_hits(db_session, monkeypatch):
+# ---------------------------------------------------------------------------
+# Streaming answer
+# ---------------------------------------------------------------------------
+
+
+def test_stream_sends_sources_first_then_text_then_done(monkeypatch):
     hit1, hit2 = _hit(1), _hit(2)
+    events = _collect([hit1, hit2], ScriptedProvider("He said be calm [1]. Also [7]."), monkeypatch)
 
-    class FakeProvider:
+    assert events[0]["type"] == "sources"
+    assert events[0]["retrieved"] == 2
+    assert [s["excerpt"] for s in events[0]["sources"]] == [hit1.content, hit2.content]
+    assert sum(e["type"] == "delta" for e in events) > 1
+    assert _answer(events) == "He said be calm [1]. Also [7]."
+    assert events[-1] == {"type": "done", "aiProvider": "fake", "aiModel": "fake-model"}
+
+
+def test_stream_answers_without_the_model_when_nothing_matches(monkeypatch):
+    provider = ScriptedProvider()
+    events = _collect([], provider, monkeypatch)
+    assert provider.prompts == []
+    assert events[0] == {"type": "sources", "retrieved": 0, "sources": []}
+    assert _answer(events) == archive_qa.NO_HITS_ANSWER
+    assert events[-1]["type"] == "done"
+
+
+def test_stream_retries_once_when_the_first_attempt_fails_before_any_text(monkeypatch):
+    provider = ScriptedProvider(RuntimeError("429"), "Flee temptation [1].")
+    events = _collect([_hit(1)], provider, monkeypatch)
+    assert _answer(events) == "Flee temptation [1]."
+    assert events[-1]["type"] == "done"
+
+
+def test_stream_reports_an_error_after_two_failures(monkeypatch):
+    provider = ScriptedProvider("", RuntimeError("down"))
+    events = _collect([_hit(1)], provider, monkeypatch)
+    assert events[-1]["type"] == "error"
+
+
+def test_stream_does_not_retry_once_text_has_been_sent(monkeypatch):
+    class DiesMidway:
         provider_name = "fake"
         model_name = "fake-model"
+        calls = 0
 
-        async def complete(self, system, user):
-            return '{"answer": "He said be calm [1]. Also [7] is invalid."}'
+        async def stream(self, system, user):
+            DiesMidway.calls += 1
+            yield "Half an answer"
+            raise RuntimeError("connection reset")
 
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FakeProvider())
-    monkeypatch.setattr(
-        archive_qa, "search_archive", lambda db, **kw: _async_return([hit1, hit2])
-    )
-
-    answer = asyncio.run(archive_qa.ask_archive(db_session, question="fear?"))
-    assert answer.answer == "He said be calm [1]. Also [7] is invalid."
-    assert [c.excerpt for c in answer.citations] == [hit1.content]
-    assert answer.citations[0].sermon_id == hit1.sermon_id
-    assert answer.retrieved == 2
-
-
-def test_ask_archive_rewrites_query_when_history_exists(db_session, monkeypatch):
-    calls: list[tuple[str, str]] = []
-    search_queries: list[str] = []
-
-    class FakeProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            calls.append((system, user))
-            if len(calls) == 1:
-                return '{"query": "rewritten sermon query"}'
-            return '{"answer": "The sermon encouraged trust [1]."}'
-
-    async def fake_search(db, **kwargs):
-        search_queries.append(kwargs["query"])
-        return [_hit(1)]
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FakeProvider())
-    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
-
-    asyncio.run(
-        archive_qa.ask_archive(
-            db_session,
-            question="What about that?",
-            history=[
-                {"role": "user", "content": "What did the sermon say about fear?"},
-                {"role": "assistant", "content": "It encouraged trust [1]."},
-            ],
-        )
-    )
-
-    assert search_queries == ["rewritten sermon query"]
-    assert len(calls) == 2
-    assert "Latest question: What about that?" in calls[0][1]
-
-
-def test_ask_archive_does_not_rewrite_without_history(db_session, monkeypatch):
-    calls: list[tuple[str, str]] = []
-    search_queries: list[str] = []
-
-    class FakeProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            calls.append((system, user))
-            return '{"answer": "The sermon encouraged trust [1]."}'
-
-    async def fake_search(db, **kwargs):
-        search_queries.append(kwargs["query"])
-        return [_hit(1)]
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FakeProvider())
-    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
-
-    asyncio.run(archive_qa.ask_archive(db_session, question="fear?"))
-
-    assert search_queries == ["fear?"]
-    assert len(calls) == 1
-    assert calls[0][0] == archive_qa.SYSTEM_PROMPT
-
-
-@pytest.mark.parametrize("rewrite_result", [RuntimeError("provider down"), "not json"])
-def test_ask_archive_falls_back_when_rewrite_fails(
-    db_session, monkeypatch, rewrite_result
-):
-    search_queries: list[str] = []
-
-    class FakeProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            if system.startswith("Rewrite the latest"):
-                if isinstance(rewrite_result, Exception):
-                    raise rewrite_result
-                return rewrite_result
-            return '{"answer": "The sermon encouraged trust [1]."}'
-
-    async def fake_search(db, **kwargs):
-        search_queries.append(kwargs["query"])
-        return [_hit(1)]
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FakeProvider())
-    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
-
-    asyncio.run(
-        archive_qa.ask_archive(
-            db_session,
-            question="What about that?",
-            history=[{"role": "user", "content": "Tell me about fear."}],
-        )
-    )
-
-    assert search_queries == ["What about that?"]
-
-
-def test_ask_archive_caps_hits_per_sermon(db_session, monkeypatch):
-    repeated_sermon_id = uuid.uuid4()
-    repeated_hits = [_hit(index) for index in range(1, 6)]
-    for hit in repeated_hits:
-        hit.sermon_id = repeated_sermon_id
-    other_hits = [_hit(index) for index in range(6, 9)]
-    prompt_users: list[str] = []
-
-    class FakeProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            prompt_users.append(user)
-            return '{"answer": "The sermon encouraged trust [1]."}'
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FakeProvider())
-    monkeypatch.setattr(
-        archive_qa,
-        "search_archive",
-        lambda db, **kwargs: _async_return(repeated_hits + other_hits),
-    )
-
-    answer = asyncio.run(archive_qa.ask_archive(db_session, question="fear?"))
-
-    assert answer.retrieved == 5
-    assert prompt_users[0].count("Excerpt ") == 5
-    assert "Excerpt 1 about the storm." in prompt_users[0]
-    assert "Excerpt 2 about the storm." in prompt_users[0]
-    assert "Excerpt 3 about the storm." not in prompt_users[0]
-    assert "Excerpt 4 about the storm." not in prompt_users[0]
-    assert "Excerpt 5 about the storm." not in prompt_users[0]
-    assert "Excerpt 6 about the storm." in prompt_users[0]
-
-
-def test_ask_archive_maps_provider_errors(db_session, monkeypatch):
-    class ExplodingProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            raise RuntimeError("provider down")
-
-    monkeypatch.setattr(
-        archive_qa, "build_answer_provider", lambda: ExplodingProvider()
-    )
-    monkeypatch.setattr(
-        archive_qa, "search_archive", lambda db, **kw: _async_return([_hit(1)])
-    )
-    with pytest.raises(RuntimeError, match="provider down"):
-        asyncio.run(archive_qa.ask_archive(db_session, question="fear?"))
-
-
-def _async_return(value):
-    future: asyncio.Future = asyncio.Future()
-    future.set_result(value)
-    return future
+    events = _collect([_hit(1)], DiesMidway(), monkeypatch)
+    assert DiesMidway.calls == 1
+    assert _answer(events) == "Half an answer"
+    assert events[-1]["type"] == "error"
 
 
 # ---------------------------------------------------------------------------
@@ -334,111 +235,68 @@ def client(db_session):
     app.dependency_overrides.clear()
 
 
-def _seed_ready_sermon(db_session, transcript: str) -> uuid.UUID:
-    sermon = Sermon(
-        created_by_user_id=uuid.uuid4(),
-        title="The Calming of the Storm",
-        preacher="Randy Meneses",
-        scripture_reference="Mark 4:35–41",
-        source_type="transcript",
-        transcript_status="ready",
-        transcript=transcript,
-    )
-    db_session.add(sermon)
-    db_session.commit()
-    return sermon.id
+@pytest.fixture
+def llm_key(monkeypatch):
+    from app.config import get_settings
 
-
-def _index_sermon(db_session, sermon) -> None:
-    from app.services.embeddings import MockEmbeddingProvider
-    from app.services.sermon_index import index_sermon
-
-    asyncio.run(
-        index_sermon(
-            db_session, sermon, provider=MockEmbeddingProvider(delay_seconds=0.0)
-        )
-    )  # type: ignore[attr-defined]
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
 
 
 def test_endpoint_requires_auth():
-    from fastapi.testclient import TestClient as TC
-
-    with TC(app) as c:
+    with TestClient(app) as c:
         response = c.post("/archive/ask", json={"question": "fear?"})
     assert response.status_code in (401, 403)
 
 
-def test_endpoint_rejects_blank_question(client):
-    response = client.post("/archive/ask", json={"question": "   "})
-    assert response.status_code == 422
-
-
-def test_endpoint_rejects_overlong_question(client):
-    response = client.post("/archive/ask", json={"question": "x" * 1001})
-    assert response.status_code == 422
-
-
 @pytest.mark.parametrize(
-    "history",
+    "body",
     [
-        [{"role": "system", "content": "Not an allowed role."}],
-        [{"role": "user", "content": "A turn."}] * 11,
-        [{"role": "user", "content": "x" * 4001}],
+        {"question": "   "},
+        {"question": "x" * 1001},
+        {"question": "fear?", "history": [{"role": "system", "content": "No."}]},
+        {"question": "fear?", "history": [{"role": "user", "content": "A turn."}] * 11},
+        {"question": "fear?", "history": [{"role": "user", "content": "x" * 4001}]},
     ],
 )
-def test_endpoint_rejects_invalid_history(client, history):
-    response = client.post(
-        "/archive/ask", json={"question": "fear?", "history": history}
-    )
-    assert response.status_code == 422
+def test_endpoint_rejects_invalid_requests(client, body):
+    assert client.post("/archive/ask", json=body).status_code == 422
 
 
-def test_endpoint_returns_answer_with_citations(client, db_session, monkeypatch):
-    sermon_id = _seed_ready_sermon(
-        db_session,
-        "The disciples were afraid in the storm on the sea. " * 100,
-    )
+def test_endpoint_streams_ndjson_events(client, monkeypatch, llm_key):
     hit = _hit(1)
-    hit.sermon_id = sermon_id
 
-    class FakeChat:
-        provider_name = "fake"
-        model_name = "fake-chat"
+    async def fake_search(db, **kwargs):
+        return [hit]
 
-        async def complete(self, system, user):
-            return '{"answer": "Jesus calmed the storm [1]."}'
-
+    monkeypatch.setattr(archive_qa, "search_archive", fake_search)
     monkeypatch.setattr(
-        archive_qa, "build_answer_provider", lambda: FakeChat()
-    )
-    monkeypatch.setattr(
-        archive_qa,
-        "search_archive",
-        lambda db, **kwargs: _async_return([hit]),
+        archive_qa, "build_answer_provider", lambda: ScriptedProvider("Jesus calmed the storm [1].")
     )
 
-    response = client.post(
-        "/archive/ask", json={"question": "storm disciples afraid"}
-    )
+    response = client.post("/archive/ask", json={"question": "storm"})
     assert response.status_code == 200
-    body = response.json()
-    assert "[1]" in body["answer"]
-    assert body["retrieved"] >= 1
-    citation = body["citations"][0]
-    assert citation["sermonId"] == str(sermon_id)
-    assert citation["title"] == "The Calming of the Storm"
-    assert citation["excerpt"]
+    assert response.headers["content-type"].startswith("application/x-ndjson")
+    events = [json.loads(line) for line in response.text.splitlines() if line]
+    assert events[0]["type"] == "sources"
+    assert _answer(events) == "Jesus calmed the storm [1]."
+    assert events[0]["sources"][0]["title"] == "The Calming of the Storm"
 
 
-def test_endpoint_503_without_llm_key(client, db_session, monkeypatch):
-    _seed_ready_sermon(
-        db_session,
-        "The disciples were afraid in the storm on the sea. " * 100,
-    )
-    _index_sermon(db_session, db_session.query(Sermon).first())
-    monkeypatch.setenv("LLM_API_KEY", "")
+def test_endpoint_502_when_retrieval_fails(client, monkeypatch, llm_key):
+    async def broken_search(db, **kwargs):
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(archive_qa, "search_archive", broken_search)
+    assert client.post("/archive/ask", json={"question": "storm"}).status_code == 502
+
+
+def test_endpoint_503_without_llm_key(client, monkeypatch):
     from app.config import get_settings
 
+    monkeypatch.setenv("LLM_API_KEY", "")
     get_settings.cache_clear()
     try:
         response = client.post("/archive/ask", json={"question": "storm"})
@@ -448,36 +306,28 @@ def test_endpoint_503_without_llm_key(client, db_session, monkeypatch):
         get_settings.cache_clear()
 
 
-def test_ask_archive_retries_a_failed_answer_once(db_session, monkeypatch):
-    replies = iter([RuntimeError("Groq 429"), '{"answer": "Flee temptation [1]."}'])
+def test_endpoint_searches_a_real_indexed_sermon(client, db_session, monkeypatch, llm_key):
+    from app.services.embeddings import MockEmbeddingProvider
+    from app.services import sermon_index
 
-    class FlakyProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
+    sermon = Sermon(
+        created_by_user_id=uuid.uuid4(),
+        title="The Calming of the Storm",
+        source_type="transcript",
+        transcript_status="ready",
+        transcript="The disciples were afraid in the storm on the sea. " * 100,
+    )
+    db_session.add(sermon)
+    db_session.commit()
+    monkeypatch.setattr(
+        sermon_index, "build_embedding_provider", lambda: MockEmbeddingProvider(delay_seconds=0.0)
+    )
+    asyncio.run(sermon_index.index_sermon(db_session, sermon))
+    monkeypatch.setattr(
+        archive_qa, "build_answer_provider", lambda: ScriptedProvider("They feared [1].")
+    )
 
-        async def complete(self, system, user):
-            reply = next(replies)
-            if isinstance(reply, Exception):
-                raise reply
-            return reply
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: FlakyProvider())
-    monkeypatch.setattr(archive_qa, "search_archive", lambda db, **kw: _async_return([_hit(1)]))
-
-    answer = asyncio.run(archive_qa.ask_archive(db_session, question="lust?"))
-    assert answer.answer == "Flee temptation [1]."
-
-
-def test_ask_archive_gives_up_after_two_failed_answers(db_session, monkeypatch):
-    class BrokenProvider:
-        provider_name = "fake"
-        model_name = "fake-model"
-
-        async def complete(self, system, user):
-            return ""
-
-    monkeypatch.setattr(archive_qa, "build_answer_provider", lambda: BrokenProvider())
-    monkeypatch.setattr(archive_qa, "search_archive", lambda db, **kw: _async_return([_hit(1)]))
-
-    with pytest.raises(RuntimeError):
-        asyncio.run(archive_qa.ask_archive(db_session, question="lust?"))
+    response = client.post("/archive/ask", json={"question": "disciples afraid storm"})
+    events = [json.loads(line) for line in response.text.splitlines() if line]
+    assert events[0]["retrieved"] >= 1
+    assert events[0]["sources"][0]["sermonId"] == str(sermon.id)
