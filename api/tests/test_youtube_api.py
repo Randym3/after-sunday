@@ -178,6 +178,27 @@ def test_preview_returns_metadata(client, monkeypatch):
     assert body["scriptureReference"] == "Psalm 23"
 
 
+def test_preview_flags_a_video_that_is_already_a_sermon(client, db_session, monkeypatch):
+    from app.services.youtube import VideoMetadata
+
+    created = client.post(
+        "/sermons",
+        json={
+            "title": "Psalm 23",
+            "sourceType": "youtube",
+            "youtubeUrl": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        },
+    ).json()
+    fake = VideoMetadata(
+        video_id="dQw4w9WgXcQ", title="Psalm 23", upload_date=None, channel_name=None,
+        thumbnail_url=None, description=None, duration_seconds=None, scripture_reference=None,
+    )
+    monkeypatch.setattr("app.routers.youtube.fetch_video_metadata", lambda url: fake)
+
+    body = client.post("/youtube/preview", json={"url": "https://youtu.be/dQw4w9WgXcQ"}).json()
+    assert body["existingSermonId"] == created["id"]
+
+
 def test_preview_rejects_non_youtube_url(client):
     response = client.post(
         "/youtube/preview", json={"url": "https://example.com/not-a-video"}
