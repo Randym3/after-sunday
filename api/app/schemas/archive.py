@@ -1,5 +1,3 @@
-import uuid
-from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -33,35 +31,8 @@ class ArchiveAskRequest(BaseModel):
         return value
 
 
-class ArchiveCitationRead(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True, alias_generator=to_camel, populate_by_name=True
-    )
-
-    sermon_id: uuid.UUID
-    chunk_index: int
-    title: str | None
-    preacher: str | None
-    preached_at: date | None
-    scripture_reference: str | None
-    excerpt: str
-    score: float
-
-
 class ArchiveStatusRead(BaseModel):
     model_config = ConfigDict(alias_generator=to_camel, populate_by_name=True)
 
     indexed: int
     total: int
-
-
-class ArchiveAskResponse(BaseModel):
-    model_config = ConfigDict(
-        from_attributes=True, alias_generator=to_camel, populate_by_name=True
-    )
-
-    answer: str
-    citations: list[ArchiveCitationRead]
-    retrieved: int
-    ai_provider: str | None
-    ai_model: str | None

@@ -79,10 +79,14 @@ function errorMessageFromBody(body: unknown): string | null {
   return null;
 }
 
-export async function apiFetch<T>(
+/**
+ * Authenticated request that throws ApiError on a non-2xx status and hands
+ * back the raw Response, so callers can read JSON or a stream.
+ */
+export async function apiRequest(
   path: string,
   options: RequestInit = {}
-): Promise<T> {
+): Promise<Response> {
   const accessToken = await getAccessToken();
 
   const headers = new Headers(options.headers);
@@ -115,5 +119,13 @@ export async function apiFetch<T>(
     throw new ApiError(message, response.status);
   }
 
+  return response;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const response = await apiRequest(path, options);
   return (await response.json()) as T;
 }
